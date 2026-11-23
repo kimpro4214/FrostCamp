@@ -7,6 +7,9 @@ const HudIcon := preload("res://frost_camp/ui/hud_icon.gd")
 const BasketIcon := preload("res://frost_camp/assets/icons/shoppingBasket.png")
 const WarningIcon := preload("res://frost_camp/assets/icons/warning.png")
 const TargetIcon := preload("res://frost_camp/assets/icons/target.png")
+const StarIcon := preload("res://frost_camp/assets/icons/star.png")
+const Records := preload("res://frost_camp/ui/records.gd")
+const EMPTY_STAR := Color(0.3, 0.34, 0.45)
 const WARNING_COLOR := Color(1.0, 0.45, 0.35)
 const CALM_COLOR := Color(0.85, 0.9, 1.0)
 const STORM_COLOR := Color(0.75, 0.92, 1.0)
@@ -42,6 +45,8 @@ var _zone_names := {}
 var _boss_bar: ProgressBar
 var _merc_label: Label
 var _weapon_buttons := {}
+var _timer_label: Label
+var _timer_stars: Array[TextureRect] = []
 const WEAPON_NAMES := {"harpoon": "1  작살총", "spread": "2  산탄 작살", "cannon": "3  얼음 대포"}
 
 @onready var joystick: Control = $Joystick
@@ -51,6 +56,7 @@ func setup(frost_sim: FrostSim) -> void:
 	sim = frost_sim
 	_zone_names = GameData.load_json(GameData.path("text")).zones
 	_build_chips()
+	_build_timer()
 	_build_raid_banner()
 	_build_toast()
 	_build_raid_ui()
@@ -87,6 +93,7 @@ func _process(delta: float) -> void:
 	_storm_chip.visible = not sim.boss_raid.active and (storm.state == Blizzard.State.WARNING or storm.state == Blizzard.State.ACTIVE)
 	if _storm_chip.visible:
 		_storm_label.text = ("눈보라 %d초 뒤" if storm.state == Blizzard.State.WARNING else "눈보라! 추위가 빨리 온다 %d") % ceili(storm.time_left)
+	_update_timer()
 	_update_raid(delta)
 	_update_boss_raid()
 	_update_goal()
@@ -135,6 +142,37 @@ func _build_chips() -> void:
 	_storm_chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_storm_chip.visible = false
 	column.add_child(_storm_chip)
+
+
+## 오른쪽 위(일시정지 버튼 아래) 탈출 타이머: 지금 탈출하면 받을 별, 흐른 시간, 그 별을 지키는 마감 시각.
+func _build_timer() -> void:
+	var stars := HBoxContainer.new()
+	stars.add_theme_constant_override("separation", 2)
+	for i in 3:
+		var star := TextureRect.new()
+		star.texture = StarIcon
+		star.custom_minimum_size = Vector2(26, 26)
+		star.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		star.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		stars.add_child(star)
+		_timer_stars.append(star)
+	_timer_label = UiStyle.label("0:00", 26)
+	var chip := _chip(stars, [_timer_label])
+	chip.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	chip.offset_top = 84.0
+	chip.offset_right = -16.0
+	chip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	add_child(chip)
+
+
+func _update_timer() -> void:
+	var stars := sim.star_count()
+	for i in _timer_stars.size():
+		_timer_stars[i].modulate = UiStyle.GOLD if i < stars else EMPTY_STAR
+	var deadline := sim.star_deadline()
+	_timer_label.text = Records.format_time(sim.time)
+	if deadline >= 0.0:
+		_timer_label.text += " / " + Records.format_time(deadline)
 
 
 func _chip(icon: Control, parts: Array) -> PanelContainer:
