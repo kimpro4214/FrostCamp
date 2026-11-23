@@ -28,7 +28,7 @@ func _ready() -> void:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 18)
 	center.add_child(box)
-	var title := UiStyle.label("얼음 위의 작은 상점", 76, UiStyle.ICE)
+	var title := UiStyle.label("FrostCamp", 76, UiStyle.ICE)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	var subtitle := UiStyle.label("곰을 잡고, 물건을 팔고, 쇄빙선을 완성해 섬을 탈출하자", 28)
