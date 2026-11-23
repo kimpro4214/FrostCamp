@@ -34,6 +34,20 @@ func test_time_stops_at_ending() -> void:
 	check_eq(sim.time, ended_at, "엔딩 뒤에는 시간이 멈춘다")
 
 
+func test_stars_drop_as_time_passes() -> void:
+	var sim := _make_sim()
+	sim.balance.ending.star_minutes = [30.0, 40.0]
+	sim.time = 30.0 * 60.0
+	check_eq(sim.star_count(), 3, "30분까지는 별 3개")
+	check_eq(sim.star_deadline(), 30.0 * 60.0, "별 3개 마감은 30분")
+	sim.time = 30.0 * 60.0 + 1.0
+	check_eq(sim.star_count(), 2, "30분이 지나면 별 2개")
+	check_eq(sim.star_deadline(), 40.0 * 60.0, "별 2개 마감은 40분")
+	sim.time = 40.0 * 60.0 + 1.0
+	check_eq(sim.star_count(), 1, "40분이 지나면 별 1개")
+	check_eq(sim.star_deadline(), -1.0, "별 1개는 마감이 없다")
+
+
 func test_total_earned_counts_collected_cash() -> void:
 	var sim := _make_sim()
 	sim.stalls[0].cash = 25

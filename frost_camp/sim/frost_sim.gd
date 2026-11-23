@@ -340,6 +340,24 @@ func next_goal() -> PurchaseZone:
 	return best
 
 
+## 지금 시간에 탈출하면 받을 별 개수. balance.ending.star_minutes(분) 안이면 3개, 다음 값 안이면 2개, 아니면 1개.
+## 결과 화면과 HUD의 탈출 타이머가 같은 규칙을 쓴다.
+func star_count() -> int:
+	var star_minutes: Array = balance.ending.star_minutes
+	for i in star_minutes.size():
+		if time <= float(star_minutes[i]) * 60.0:
+			return 3 - i
+	return 3 - star_minutes.size()
+
+
+## 지금 받을 별을 지키려면 이 시각(초) 안에 탈출해야 한다. 마지막 구간(별 1개)이면 -1.
+func star_deadline() -> float:
+	for minutes in balance.ending.star_minutes:
+		if time <= float(minutes) * 60.0:
+			return float(minutes) * 60.0
+	return -1.0
+
+
 ## 모닥불 단계만 모자라 못 사는 존이면 필요한 모닥불 단계, 아니면 0(화면이 "모닥불 N단계 필요"를 띄운다).
 func fire_needed(zone: PurchaseZone) -> int:
 	if zone.is_maxed():
