@@ -49,6 +49,10 @@ const STEP_INTERVAL := 0.3
 ## 나무에 눈이 쌓이는 면의 기울기 기준(세계 법선 y)
 const TREE_SNOW_FROM := 0.38
 
+## 일시정지 메뉴에서 고르는 게임 배속(1, 2, 4). 씬을 다시 불러와도 유지한다.
+const SPEEDS := [1.0, 2.0, 4.0]
+static var speed := 1.0
+
 var sim: FrostSim
 var _hit_stop_id := 0
 var _sfx: Node
@@ -207,6 +211,8 @@ func _ready() -> void:
 	_pause = PauseMenu.new()
 	add_child(_pause)
 	_pause.setup_graphics(graphics)
+	_pause.setup_speed(self)
+	Engine.time_scale = speed
 	_pause.opened.connect(_save)
 	_show_title()
 
@@ -441,7 +447,14 @@ func _hit_stop(duration: float) -> void:
 	Engine.time_scale = 0.05
 	await get_tree().create_timer(duration, true, false, true).timeout
 	if my_id == _hit_stop_id:
-		Engine.time_scale = 1.0
+		Engine.time_scale = speed
+
+
+## 배속을 바꾼다. 히트 스톱 중이면 끝날 때 이 배속으로 돌아간다.
+func set_speed(value: float) -> void:
+	speed = value
+	_hit_stop_id += 1
+	Engine.time_scale = speed
 
 
 ## 구매로 판매대가 열리거나 얼음벽이 사라지면 길이 바뀌므로 한 프레임 뒤 길찾기 메시를 다시 굽는다.

@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## 게임 중 오른쪽 위 일시정지 버튼(또는 Esc). 누르면 게임이 멈추고 패널이 뜬다: 계속하기, 처음으로, 종료.
-## 웹에서는 창을 닫을 수 없으니 종료 버튼을 숨긴다. "그래픽" 버튼으로 상/중/하를 바꾼다.
+## 웹에서는 창을 닫을 수 없으니 종료 버튼을 숨긴다. "그래픽" 버튼으로 상/중/하를, "배속" 버튼으로 x1/x2/x4를 바꾼다.
 
 ## 메뉴가 열렸다(main이 이때 저장한다)
 signal opened
@@ -11,6 +11,7 @@ const PauseIcon := preload("res://frost_camp/assets/icons/pause.png")
 var _button: Button
 var _overlay: Control
 var _graphics_button: Button
+var _speed_button: Button
 
 
 func _ready() -> void:
@@ -89,6 +90,9 @@ func _build_overlay() -> void:
 	_graphics_button = _menu_button("그래픽: 중", "Graphics", func() -> void: pass)
 	_graphics_button.visible = false
 	box.add_child(_graphics_button)
+	_speed_button = _menu_button("배속: x1", "Speed", func() -> void: pass)
+	_speed_button.visible = false
+	box.add_child(_speed_button)
 	box.add_child(_menu_button("처음으로", "Restart", func() -> void:
 		get_tree().paused = false
 		get_tree().reload_current_scene()))
@@ -114,3 +118,13 @@ func setup_graphics(graphics: Node) -> void:
 	graphics.changed.connect(update_text)
 	_graphics_button.pressed.connect(func() -> void: graphics.set_level((graphics.level + 2) % 3))
 
+
+## 배속 버튼을 잇는다(누를 때마다 x1 → x2 → x4 → x1).
+func setup_speed(main: Node) -> void:
+	_speed_button.visible = true
+	var update_text := func() -> void: _speed_button.text = "배속: x%d" % int(main.speed)
+	update_text.call()
+	_speed_button.pressed.connect(func() -> void:
+		var speeds: Array = main.SPEEDS
+		main.set_speed(speeds[(speeds.find(main.speed) + 1) % speeds.size()])
+		update_text.call())
