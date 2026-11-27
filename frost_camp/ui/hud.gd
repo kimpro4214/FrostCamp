@@ -71,7 +71,6 @@ func setup(frost_sim: FrostSim) -> void:
 	sim.blizzard_warning.connect(func() -> void: _show_toast("눈보라가 몰려온다! 모닥불 곁으로"))
 	sim.blizzard_ended.connect(func() -> void: _show_toast("눈보라가 그쳤다"))
 	sim.premium_found.connect(func(item: String, _pos: Vector2) -> void: _show_toast(PREMIUM_TEXT.get(item, item)))
-	sim.crystal_glowed.connect(func(_i: int) -> void: _show_toast("광맥에 빛나는 빙결정이 나타났다!"))
 
 
 func _process(delta: float) -> void:

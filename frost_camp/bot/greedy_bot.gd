@@ -105,11 +105,6 @@ func _harvest_target(available_only: bool) -> Dictionary:
 	var items := ["crystal", "meat", "salmon", "log"].filter(func(i: String) -> bool: return sim.balance.items.has(i))
 	items.sort_custom(func(a: String, b: String) -> bool:
 		return int(sim.balance.items[a].price) > int(sim.balance.items[b].price))
-	# 빛나는 빙결정(보석)이 있으면 가장 먼저 캔다.
-	if _has_open_stall("crystal"):
-		for tree in sim.trees:
-			if tree.glowing and sim.is_tree_ready(tree):
-				return {"kind": "tree", "pos": tree.pos}
 	for item in items:
 		if not _has_open_stall(item):
 			continue

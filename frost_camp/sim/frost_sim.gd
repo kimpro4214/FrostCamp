@@ -29,8 +29,6 @@ signal fire_fueled(source_index: int, agent: SimAgent)
 signal fire_out(source_index: int)
 ## 플레이어만 얻는 고급 자원을 얻었다(품목, 얻은 자리).
 signal premium_found(item: String, pos: Vector2)
-## 광맥의 빙결정 바위 하나가 빛나기 시작했다(나무 번호).
-signal crystal_glowed(tree_index: int)
 ## 판매대가 고급 자원을 바로 사 갔다(판매대 번호, 품목).
 signal premium_sold(stall_index: int, item: String)
 ## 얼음 구멍 하나를 새로 뚫었다(구멍 번호).
@@ -81,8 +79,6 @@ var hole_users: Array = []
 ## 작살총 단계(0이면 없음)와 다음 발사까지 쌓인 시간
 var gun_level := 0
 var gun_timer := 0.0
-## 다음 빛나는 빙결정까지 쌓인 시간
-var glow_timer := 0.0
 ## 보스 레이드(빙하 곰왕). 레이드 중에는 플레이어와 용병이 레이드 영역에 있다.
 var boss_raid: BossRaid
 ## 원목·고기 말고 다른 품목의 적치장. 품목 → {"count": int, "pos": Vector2, "structure": Structure}
@@ -412,7 +408,6 @@ func tick(delta: float) -> void:
 	_tick_collect_cash(player)
 	_tick_purchase(player, delta)
 	_tick_fuel(delta)
-	_tick_glow(delta)
 	# 레이드 중에는 동굴 안이라 춥지 않다. 기지 습격은 그대로 온다(8차 QA 2번).
 	if boss_raid.active:
 		boss_raid.tick(delta)
@@ -485,7 +480,7 @@ func _tick_unload(agent: SimAgent, delta: float) -> void:
 ## 근처 나무나 빙결정 바위를 친다. only_item을 주면 그 품목만 캔다(벌목꾼은 원목, 광부는 빙결정).
 func _tick_chop(agent: SimAgent, delta: float, damage: int, only_item: String = "") -> void:
 	var config: Dictionary = balance.tree
-	var index := _nearest_standing_tree(agent.pos, only_item, agent is Worker)
+	var index := _nearest_standing_tree(agent.pos, only_item)
 	if index == -1 or agent.stack.free_space() < drops_of(trees[index]):
 		agent.chop_timer = 0.0
 		return
@@ -495,8 +490,8 @@ func _tick_chop(agent: SimAgent, delta: float, damage: int, only_item: String = 
 	agent.chop_timer = 0.0
 	tree_hit.emit(index, agent)
 	if trees[index].hit(damage):
-		if trees[index].glowing:
-			trees[index].glowing = false
+		# 플레이어가 빙결정을 캘 때만 가끔 보석이 나온다(광부는 못 캔다).
+		if trees[index].item == "crystal" and agent == player and balance.has("premium") and rng.randf() < float(balance.premium.get("gem_chance", 0.0)):
 			agent.stack.push("gem")
 			premium_found.emit("gem", trees[index].pos)
 		else:
@@ -512,8 +507,6 @@ func tree_at(pos: Vector2) -> int:
 
 ## 나무 한 그루(바위 하나)가 쓰러질 때 나오는 개수
 func drops_of(tree: HarvestTree) -> int:
-	if tree.glowing:
-		return 1
 	return int(balance.tree.logs_dropped) if tree.item == "log" else int(balance.crystal.dropped)
 
 
@@ -791,27 +784,6 @@ func _tick_towers(delta: float) -> void:
 			bears_killed += 1
 			_reward_raider_kill(null)
 			raider_killed.emit(target, null)
-
-
-## 광맥을 연 뒤 glow_interval마다, 빛나는 바위가 없으면 서 있는 빙결정 바위 하나가 빛나기 시작한다.
-func _tick_glow(delta: float) -> void:
-	if not balance.has("premium"):
-		return
-	var candidates: Array[int] = []
-	for i in trees.size():
-		if trees[i].glowing:
-			return
-		if trees[i].item == "crystal" and is_tree_ready(trees[i]):
-			candidates.append(i)
-	if candidates.is_empty():
-		return
-	glow_timer += delta
-	if glow_timer < float(balance.premium.glow_interval):
-		return
-	glow_timer = 0.0
-	var pick: int = candidates[rng.randi() % candidates.size()]
-	trees[pick].glowing = true
-	crystal_glowed.emit(pick)
 
 
 ## 기지에 있는 용병은 사거리 안의 습격 곰을 쏴서 막는다(레이드에 가지 않을 때도 쓸모가 있다).
@@ -1116,13 +1088,11 @@ func _check_ending() -> void:
 	game_won.emit()
 
 
-func _nearest_standing_tree(pos: Vector2, only_item: String = "", skip_glowing := false) -> int:
+func _nearest_standing_tree(pos: Vector2, only_item: String = "") -> int:
 	var best := -1
 	var best_dist := float(balance.interact.tree_radius)
 	for i in trees.size():
 		var dist := pos.distance_to(trees[i].pos)
-		if skip_glowing and trees[i].glowing:
-			continue
 		if (only_item == "" or trees[i].item == only_item) and is_tree_ready(trees[i]) and dist <= best_dist:
 			best = i
 			best_dist = dist

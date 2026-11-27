@@ -94,7 +94,7 @@
 	},
 	"premium": {
 		"gold_salmon_chance": 0.125,
-		"glow_interval": 45.0
+		"gem_chance": 0.2
 	},
 	"boss": {
 		"portal_delay": 1.5,
