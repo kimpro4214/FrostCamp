@@ -5,22 +5,25 @@ extends Node
 ## - 하: 전체 저폴리 모델, 딱딱한 그림자(20m, 1024), 일꾼·손님·곰 그림자 끄기, 모닥불 동적 불빛 끄기, 눈 100, 3D 해상도 최대 720p(0.75 이하).
 ##   (이 렌더러에서는 해 그림자를 아예 끄면 화면이 회색으로 어두워져서 해 그림자는 유지한다.)
 ## 모델을 쓰는 화면은 "graphics_models" 그룹에 들어가 refresh_models()로 단계가 바뀐 것을 받는다.
-## 고른 적이 없으면, 게임이 흐르기 시작하고 잠시 뒤 프레임을 재서 낮으면 저절로 "하"로 바꾼다.
+## 사람이 직접 고른 적이 없으면 플레이 중에도 주기적으로 프레임을 재서, 연속으로 낮으면 한 단계씩 낮춘다.
 ## 고른 값(또는 저절로 바뀐 값)은 user://에 남아 다음 판에도 쓴다.
 
 signal changed(level: int)
-## 프레임이 낮아 저절로 "하"로 바꿨다
-signal auto_lowered
+## 프레임이 낮아 저절로 한 단계 낮췄다
+signal auto_lowered(level: int)
 
 enum { LOW, MID, HIGH }
 const NAMES := ["하", "중", "상"]
 const PATH := "user://frost_settings.json"
 const GROUP := "graphics_models"
-## 시작하고 이만큼 지난 뒤부터 CHECK_TIME초 동안 프레임을 잰다
+## 시작(또는 단계 변경) 뒤 이만큼 실제 시간이 지난 뒤부터 CHECK_TIME초 단위로 프레임을 잰다
 const CHECK_DELAY := 3.0
 const CHECK_TIME := 5.0
-## 평균 프레임이 이보다 낮으면 "하"로 바꾼다
-const LOW_FPS := 40.0
+## 평균 프레임이 이보다 낮은 구간이 LOW_STREAK번 이어지면 한 단계 낮춘다
+const LOW_FPS := 35.0
+const LOW_STREAK := 2
+## 한 프레임 실제 간격이 이보다 길면 창 전환·멈춤으로 보고 구간 측정을 다시 시작한다
+const MAX_FRAME_GAP := 1.0
 const SNOW_AMOUNTS := [100, 240, 400]
 const LOW_3D_SCALE := 0.75
 const MIN_3D_SCALE := 0.5
@@ -39,11 +42,13 @@ const MSAA_MODES := [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MS
 static var level := MID
 
 var _main: Node3D
-## 사람이 고른 적이 있거나 이미 한 번 쟀으면 true(다시 재지 않는다)
-var _decided := false
-var _wait := 0.0
+## 사람이 메뉴에서 직접 고른 적이 있으면 true(자동 하향을 멈춘다)
+var _manual := false
+var _ready_at := 0
 var _frames := 0
 var _check_start := 0
+var _last_tick := 0
+var _low_streak := 0
 
 
 static func is_low() -> bool:
@@ -69,14 +74,15 @@ func setup(main: Node3D) -> void:
 	_main = main
 	_main.get_viewport().size_changed.connect(_apply_scale)
 	var saved := _read()
-	_decided = saved.get("decided", false)
+	_manual = saved.get("manual", false)
 	# 예전 설정(보통/낮음)은 중/하로 읽는다.
 	var saved_level: int = saved.get("level", LOW if saved.get("low", false) else MID)
 	_apply(clampi(saved_level, LOW, HIGH))
 
 
 func set_level(value: int) -> void:
-	_decided = true
+	_manual = true
+	_reset_monitor()
 	_apply(value)
 	_write()
 
@@ -110,23 +116,53 @@ func _apply_scale() -> void:
 	viewport.scaling_3d_scale = base
 
 
-func _process(delta: float) -> void:
-	if _decided or not _main.started or get_tree().paused:
+func _process(_delta: float) -> void:
+	if _manual or level <= LOW or not _main.started or get_tree().paused:
+		_reset_window()
 		return
-	_wait += delta
-	if _wait < CHECK_DELAY:
+	var now := Time.get_ticks_msec()
+	if _ready_at == 0:
+		_ready_at = now + int(CHECK_DELAY * 1000.0)
+	if now < _ready_at:
 		return
+	if _last_tick > 0 and (now - _last_tick) / 1000.0 > MAX_FRAME_GAP:
+		_reset_window()
+	_last_tick = now
 	if _frames == 0:
-		_check_start = Time.get_ticks_msec()
+		_check_start = now
 	_frames += 1
-	var elapsed := (Time.get_ticks_msec() - _check_start) / 1000.0
+	var elapsed := (now - _check_start) / 1000.0
 	if elapsed < CHECK_TIME:
 		return
-	_decided = true
-	if _frames / elapsed < LOW_FPS and level != LOW:
-		_apply(LOW)
-		auto_lowered.emit()
-	_write()
+	var fps := _frames / elapsed
+	_frames = 0
+	_check_start = now
+	if fps < LOW_FPS:
+		_low_streak += 1
+		if _low_streak >= LOW_STREAK:
+			_apply(level - 1)
+			_write()
+			_reset_monitor()
+			auto_lowered.emit(level)
+	else:
+		_low_streak = 0
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_reset_window()
+
+
+func _reset_window() -> void:
+	_frames = 0
+	_check_start = 0
+	_last_tick = 0
+
+
+func _reset_monitor() -> void:
+	_reset_window()
+	_low_streak = 0
+	_ready_at = 0
 
 
 func _read() -> Dictionary:
@@ -140,4 +176,4 @@ func _read() -> Dictionary:
 func _write() -> void:
 	var file := FileAccess.open(PATH, FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"level": level, "decided": _decided}))
+		file.store_string(JSON.stringify({"level": level, "manual": _manual}))

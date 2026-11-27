@@ -101,7 +101,7 @@ func _ready() -> void:
 	var graphics := Graphics.new()
 	add_child(graphics)
 	graphics.setup(self)
-	graphics.auto_lowered.connect(func() -> void: _hud.show_toast("화면이 느려 그래픽을 낮췄다"))
+	graphics.auto_lowered.connect(func(lv: int) -> void: _hud.show_toast("화면이 느려 그래픽을 '%s' 단계로 낮췄다" % Graphics.NAMES[lv]))
 	_player.setup(sim, _hud.joystick)
 	_sfx = Sfx.new()
 	add_child(_sfx)
