@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="얼음 위의 작은 상점"
-config/version="0.9.4"
+config/version="0.9.5"
 run/main_scene="res://frost_camp/scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
@@ -24,10 +24,6 @@ window/stretch/aspect="expand"
 [gui]
 
 theme/custom_font="res://frost_camp/assets/fonts/Jua-Regular.ttf"
-
-[input_devices]
-
-pointing/emulate_touch_from_mouse=false
 
 [physics]
 
