@@ -191,6 +191,7 @@ func _ready() -> void:
 		_add_worker_view(i)
 	sim.worker_hired.connect(_on_worker_hired)
 	sim.zone_purchased.connect(_on_zone_purchased)
+	sim.part_unlocked.connect(_on_part_unlocked)
 	sim.game_won.connect(_on_game_won)
 	sim.tree_hit.connect(_on_hit)
 	sim.bear_hit.connect(_on_hit)
@@ -354,10 +355,11 @@ func _update_arrow() -> void:
 	if _raid_arrow.visible:
 		_point_arrow(_raid_arrow, target - here)
 	var goal := sim.next_goal()
-	_goal_arrow.visible = started and goal != null and not _raid_arrow.visible and not sim.boss_raid.active \
-		and not sim.won and here.distance_to(goal.pos) > GOAL_HIDE_DIST
+	var goal_pos := goal.pos if goal != null else (sim.boss_raid.portal_pos if sim.missing_boss_part() != "" and sim.boss_raid.is_available() else Vector2.INF)
+	_goal_arrow.visible = started and goal_pos != Vector2.INF and not _raid_arrow.visible and not sim.boss_raid.active \
+		and not sim.won and here.distance_to(goal_pos) > GOAL_HIDE_DIST
 	if _goal_arrow.visible:
-		_point_arrow(_goal_arrow, goal.pos - here)
+		_point_arrow(_goal_arrow, goal_pos - here)
 
 
 func _point_arrow(arrow: Node3D, dir: Vector2) -> void:
@@ -463,13 +465,22 @@ func set_speed(value: float) -> void:
 
 ## 구매로 판매대가 열리거나 얼음벽이 사라지면 길이 바뀌므로 한 프레임 뒤 길찾기 메시를 다시 굽는다.
 func _on_zone_purchased(id: String, _level: int) -> void:
-	# 쇄빙선 부품을 사면 "두둥" 컷신. 마지막 부품은 엔딩이 대신한다.
-	if id in sim.balance.ending.ship_parts and not sim.won:
-		var cutscene := PartCutscene.new()
-		add_child(cutscene)
-		cutscene.play(self, sim, id, _zone_names.get(id, id))
+	_play_part_cutscene(id)
 	await get_tree().process_frame
 	_bake_navigation()
+
+
+## 보스 처치 등 구매 외 경로로 쇄빙선 부품을 얻으면 컷신을 튼다.
+func _on_part_unlocked(part: String) -> void:
+	_play_part_cutscene(part)
+
+
+## 쇄빙선 부품을 얻으면 "두둥" 컷신. 마지막 부품은 엔딩이 대신한다.
+func _play_part_cutscene(part: String) -> void:
+	if part in sim.balance.ending.ship_parts and not sim.won:
+		var cutscene := PartCutscene.new()
+		add_child(cutscene)
+		cutscene.play(self, sim, part, _zone_names.get(part, part))
 
 
 ## 탈출 컷신을 틀고, 끝나면 컷신이 결과 화면을 띄운다.

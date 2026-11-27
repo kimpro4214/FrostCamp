@@ -26,6 +26,31 @@ top_radius = 0.22
 bottom_radius = 0.27
 height = 1.0
 
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_core"]
+albedo_color = Color(0.45, 0.9, 1, 1)
+roughness = 0.2
+emission_enabled = true
+emission = Color(0.3, 0.8, 1, 1)
+emission_energy_multiplier = 1.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_core_base"]
+material = SubResource("StandardMaterial3D_metal")
+top_radius = 0.55
+bottom_radius = 0.65
+height = 0.35
+
+[sub_resource type="SphereMesh" id="SphereMesh_core_crystal"]
+material = SubResource("StandardMaterial3D_core")
+radius = 0.45
+height = 1.15
+radial_segments = 6
+rings = 2
+
+[sub_resource type="TorusMesh" id="TorusMesh_core_ring"]
+material = SubResource("StandardMaterial3D_metal")
+inner_radius = 0.52
+outer_radius = 0.64
+
 [node name="Ship" type="Node3D"]
 script = ExtResource("1_script")
 
@@ -64,3 +89,17 @@ transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 1.8, 1.42, 0.5)
 
 [node name="BarrelC" parent="Parts/Fuel" instance=ExtResource("3_barrel")]
 transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, -1.6, 1, -0.75)
+
+[node name="Core" type="Node3D" parent="Parts"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.9, 2.0, 0.65)
+
+[node name="Base" type="MeshInstance3D" parent="Parts/Core"]
+mesh = SubResource("CylinderMesh_core_base")
+
+[node name="Crystal" type="MeshInstance3D" parent="Parts/Core"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+mesh = SubResource("SphereMesh_core_crystal")
+
+[node name="Ring" type="MeshInstance3D" parent="Parts/Core"]
+transform = Transform3D(0.866025, -0.5, 0, 0.5, 0.866025, 0, 0, 0, 1, 0, 0.75, 0)
+mesh = SubResource("TorusMesh_core_ring")

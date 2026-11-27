@@ -13,7 +13,7 @@ const HOLD_TIME := 1.0
 const VIEW_OFFSET := Vector3(-5.0, 5.5, 8.0)
 const LOOK_OFFSET := Vector3(0.0, 1.0, 0.0)
 ## 부품 해금 이름 → ship.tscn의 Parts 아래 노드 이름
-const PART_NODES := {"ship_hull": "Hull", "ship_engine": "Engine", "ship_blade": "Blade", "ship_mast": "Mast", "ship_fuel": "Fuel"}
+const PART_NODES := {"ship_hull": "Hull", "ship_engine": "Engine", "ship_blade": "Blade", "ship_mast": "Mast", "ship_fuel": "Fuel", "ship_core": "Core"}
 
 var _top: ColorRect
 var _bottom: ColorRect

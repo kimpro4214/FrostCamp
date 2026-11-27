@@ -93,14 +93,15 @@ func _process(delta: float) -> void:
 	if _portal_fill == null:
 		return
 	var ready := raid.can_start()
+	var part_hint := " (빙하 코어)" if sim.missing_boss_part() != "" else ""
 	_portal_fill.scale = Vector3.ONE * maxf(raid.portal_progress(), 0.001)
 	if ready or raid.active:
-		_portal_label.text = "빙하 동굴\n곰왕 레이드"
+		_portal_label.text = "빙하 동굴\n곰왕 레이드" + part_hint
 	elif raid.reopen_left > 0.0:
 		var left := ceili(raid.reopen_left)
 		_portal_label.text = "빙하 동굴\n다시 열리기까지 %d:%02d" % [left / 60, left % 60]
 	elif sim.gun_level == 0:
-		_portal_label.text = "빙하 동굴\n작살총 필요"
+		_portal_label.text = "빙하 동굴\n작살총 필요" + part_hint
 	else:
 		_portal_label.text = "빙하 동굴\n습격을 막은 뒤"
 	_portal_label.modulate = Color.WHITE if ready else Color(0.7, 0.78, 0.9)
@@ -216,7 +217,10 @@ func _on_ended(won: bool, reward: int) -> void:
 	_teleport()
 	var hud := _main.get_node("HUD")
 	if won:
-		hud.show_toast("곰왕 처치! +$%d, 보석 +%d" % [reward, int(raid.config.gems)])
+		if sim.missing_boss_part() != "":
+			hud.show_toast("곰왕 처치! 빙하 코어 획득 · +$%d, 보석 +%d" % [reward, int(raid.config.gems)])
+		else:
+			hud.show_toast("곰왕 처치! +$%d, 보석 +%d" % [reward, int(raid.config.gems)])
 	else:
 		hud.show_toast("후퇴... 다시 도전하자")
 

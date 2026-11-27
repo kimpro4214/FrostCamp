@@ -268,11 +268,15 @@ func _update_raid(delta: float) -> void:
 			_raid_panel.visible = false
 
 
-## 다음 목표(sim.next_goal) 한 줄: "다음 목표: 모닥불 2단계 $320". 레이드 중이나 엔딩 뒤에는 숨긴다.
+## 다음 목표(sim.next_goal) 한 줄: "다음 목표: 모닥불 2단계 $320". 모든 존을 샀는데 보스 부품이 남았으면 보스 처치를 안내한다.
 func _update_goal() -> void:
 	var goal := sim.next_goal()
-	_goal_chip.visible = goal != null and not sim.boss_raid.active and not sim.won
+	var boss_part := sim.missing_boss_part() if goal == null else ""
+	_goal_chip.visible = (goal != null or boss_part != "") and not sim.boss_raid.active and not sim.won
 	if not _goal_chip.visible:
+		return
+	if goal == null:
+		_goal_label.text = "다음 목표: 빙하 곰왕 처치 (%s)" % _zone_names.get(boss_part, boss_part)
 		return
 	var name: String = _zone_names.get(goal.id, goal.id)
 	if goal.costs.size() > 1:
