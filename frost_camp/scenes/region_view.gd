@@ -102,11 +102,15 @@ func _add_wall(a: Vector2, b: Vector2) -> void:
 	if _open:
 		var count := maxi(ceili(length / FENCE_STEP), 1)
 		var step := length / count
+		var pieces: Array[Transform3D] = []
 		for i in count:
-			var fence: Node3D = FenceModel.instantiate()
-			fence.scale = Vector3(step / 0.5, FENCE_SCALE, FENCE_SCALE)
-			fence.position = Vector3(-length / 2.0 + (i + 0.5) * step, -WALL_HEIGHT / 2.0, 0.0)
-			body.add_child(fence)
+			var basis := Basis.from_scale(Vector3(step / 0.5, FENCE_SCALE, FENCE_SCALE))
+			pieces.append(Transform3D(basis, Vector3(-length / 2.0 + (i + 0.5) * step, -WALL_HEIGHT / 2.0, 0.0)))
+		var model: Node3D = FenceModel.instantiate()
+		for source: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			var local := source.transform
+			body.add_child(_multi(source.mesh, pieces.map(func(t: Transform3D) -> Transform3D: return t * local)))
+		model.free()
 	else:
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = BoxMesh.new()
@@ -115,3 +119,15 @@ func _add_wall(a: Vector2, b: Vector2) -> void:
 		body.add_child(mesh)
 	add_child(body)
 	_walls.append(body)
+
+
+static func _multi(mesh: Mesh, transforms: Array) -> MultiMeshInstance3D:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh
+	multi.instance_count = transforms.size()
+	for i in transforms.size():
+		multi.set_instance_transform(i, transforms[i])
+	var instance := MultiMeshInstance3D.new()
+	instance.multimesh = multi
+	return instance

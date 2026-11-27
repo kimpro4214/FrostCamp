@@ -17,7 +17,8 @@ var sim: FrostSim
 var belt: Conveyor
 ## 부서질 때 기울이고 어둡게 만들 모델(체력 표시가 쓴다)
 var model: Node3D
-var _slats: Array[MeshInstance3D] = []
+var _slats: MultiMesh
+var _slat_count := 0
 var _logs: Array[Node3D] = []
 var _item := ""
 var _scroll := 0.0
@@ -38,11 +39,15 @@ func setup(frost_sim: FrostSim, item: String) -> void:
 	var slat_mesh := BoxMesh.new()
 	slat_mesh.size = Vector3(BELT_WIDTH * 0.9, 0.04, 0.08)
 	slat_mesh.material = _material(SLAT_COLOR)
-	for i in int(belt.length / SLAT_GAP):
-		var slat := MeshInstance3D.new()
-		slat.mesh = slat_mesh
-		model.add_child(slat)
-		_slats.append(slat)
+	_slat_count = int(belt.length / SLAT_GAP)
+	_slats = MultiMesh.new()
+	_slats.transform_format = MultiMesh.TRANSFORM_3D
+	_slats.mesh = slat_mesh
+	_slats.instance_count = _slat_count
+	var slats_view := MultiMeshInstance3D.new()
+	slats_view.multimesh = _slats
+	slats_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	model.add_child(slats_view)
 	_item = item
 	visible = false
 
@@ -56,8 +61,8 @@ func _process(delta: float) -> void:
 		return
 	if not belt.structure.is_broken():
 		_scroll = fmod(_scroll + belt.speed() * delta, SLAT_GAP)
-	for i in _slats.size():
-		_place(_slats[i], _scroll + i * SLAT_GAP, BELT_HEIGHT + 0.02)
+	for i in _slat_count:
+		_slats.set_instance_transform(i, _transform_at(_scroll + i * SLAT_GAP, BELT_HEIGHT + 0.02))
 	while _logs.size() < belt.items.size():
 		var log_mesh := ItemModel.make(_item, ITEM_SIZE)
 		model.add_child(log_mesh)
@@ -68,14 +73,19 @@ func _process(delta: float) -> void:
 			_place(_logs[i], belt.items[i], BELT_HEIGHT + 0.18)
 
 
-## 경로 위 dist 지점에 놓고 진행 방향을 보게 돌린다.
-func _place(node: Node3D, dist: float, height: float) -> void:
+## 경로 위 dist 지점의 변환(진행 방향을 보게 돌린다).
+func _transform_at(dist: float, height: float) -> Transform3D:
 	var here := belt.point_at(dist)
 	var ahead := belt.point_at(minf(dist + 0.05, belt.length))
 	if ahead.distance_to(here) < 0.001:
 		ahead = here + (here - belt.point_at(maxf(dist - 0.05, 0.0)))
-	node.position = Vector3(here.x - _origin.x, height, here.y - _origin.y)
-	node.rotation = Vector3(0.0, atan2(-(ahead.x - here.x), -(ahead.y - here.y)), 0.0)
+	var angle := atan2(-(ahead.x - here.x), -(ahead.y - here.y))
+	return Transform3D(Basis(Vector3.UP, angle), Vector3(here.x - _origin.x, height, here.y - _origin.y))
+
+
+## 경로 위 dist 지점에 놓고 진행 방향을 보게 돌린다.
+func _place(node: Node3D, dist: float, height: float) -> void:
+	node.transform = _transform_at(dist, height)
 
 
 func _add_segment(from: Vector2, to: Vector2) -> void:

@@ -72,6 +72,7 @@ func _scatter_ice() -> void:
 		mesh.size = Vector3(rng.randf_range(1.0, 2.6), 0.3, rng.randf_range(0.9, 2.2))
 		mesh.material = material
 		floe.mesh = mesh
+		floe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var side := rng.randf_range(-9.0, 9.0)
 		floe.position = Vector3(position.x + rng.randf_range(6.0, SAIL_DISTANCE - 4.0), 0.08, position.z + side)
 		floe.rotation.y = rng.randf_range(0.0, TAU)

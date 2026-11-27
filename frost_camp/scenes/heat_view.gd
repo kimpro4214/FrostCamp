@@ -114,9 +114,11 @@ func _build_bar() -> void:
 	add_child(_bar)
 	var back := MeshInstance3D.new()
 	back.mesh = _box(Vector3(BAR_WIDTH + 0.08, BAR_HEIGHT + 0.08, 0.04), Color(0.1, 0.1, 0.14))
+	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_bar.add_child(back)
 	_fill = MeshInstance3D.new()
 	_fill.mesh = _box(Vector3(BAR_WIDTH, BAR_HEIGHT, 0.06), FUEL_COLOR)
+	_fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_fill_material = _fill.mesh.material
 	_bar.add_child(_fill)
 

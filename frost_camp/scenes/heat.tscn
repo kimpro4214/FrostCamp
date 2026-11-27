@@ -47,6 +47,7 @@ script = ExtResource("1_script")
 
 [node name="Range" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
+cast_shadow = 0
 mesh = SubResource("CylinderMesh_range")
 
 [node name="Campfire" type="Node3D" parent="."]
@@ -70,4 +71,5 @@ shape = SubResource("BoxShape3D_stove")
 
 [node name="Flame" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
+cast_shadow = 0
 mesh = SubResource("CylinderMesh_flame")

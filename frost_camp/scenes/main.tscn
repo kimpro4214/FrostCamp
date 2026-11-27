@@ -124,6 +124,7 @@ script = ExtResource("2_camera")
 [node name="Player" parent="." instance=ExtResource("3_player")]
 
 [node name="Snow" type="CPUParticles3D" parent="."]
+cast_shadow = 0
 amount = 400
 lifetime = 5.0
 preprocess = 5.0

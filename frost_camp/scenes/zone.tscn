@@ -28,11 +28,13 @@ script = ExtResource("1_script")
 
 [node name="Base" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
+cast_shadow = 0
 mesh = SubResource("CylinderMesh_base")
 
 [node name="Fill" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
 visible = false
+cast_shadow = 0
 mesh = SubResource("CylinderMesh_fill")
 
 [node name="Label" type="Label3D" parent="."]

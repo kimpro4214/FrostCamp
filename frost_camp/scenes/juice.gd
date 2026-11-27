@@ -39,6 +39,7 @@ static func make_burst(parent: Node3D, color: Color, amount := 10, size := 0.12)
 	material.albedo_color = color
 	mesh.material = material
 	burst.mesh = mesh
+	burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	burst.emitting = false
 	burst.one_shot = true
 	burst.explosiveness = 1.0

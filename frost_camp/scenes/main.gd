@@ -330,6 +330,7 @@ func _make_arrow(color: Color) -> Node3D:
 	material.albedo_color = color
 	mesh.material = material
 	arrow.mesh = mesh
+	arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	arrow.rotation.x = -PI / 2.0  # 꼭짓점(+Y)이 앞(-Z)을 보게 눕힌다
 	arrow.position = Vector3(0.0, 0.15, -ARROW_RADIUS)
 	pivot.add_child(arrow)

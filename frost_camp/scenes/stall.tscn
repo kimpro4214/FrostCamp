@@ -33,6 +33,7 @@ script = ExtResource("1_script")
 
 [node name="UnloadZone" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
+cast_shadow = 0
 mesh = SubResource("CylinderMesh_zone")
 
 [node name="Counter" parent="." instance=ExtResource("2_counter")]
@@ -50,6 +51,7 @@ shape = SubResource("BoxShape3D_counter")
 
 [node name="CashZone" type="MeshInstance3D" parent="Cash"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
+cast_shadow = 0
 mesh = SubResource("CylinderMesh_cash_zone")
 
 [node name="Queue" type="Node3D" parent="."]

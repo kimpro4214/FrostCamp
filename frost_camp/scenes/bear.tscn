@@ -28,7 +28,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
 visible = false
 
 [node name="Back" type="MeshInstance3D" parent="HpBar"]
+cast_shadow = 0
 mesh = SubResource("BoxMesh_bar_back")
 
 [node name="Fill" type="MeshInstance3D" parent="HpBar"]
+cast_shadow = 0
 mesh = SubResource("BoxMesh_bar_fill")
