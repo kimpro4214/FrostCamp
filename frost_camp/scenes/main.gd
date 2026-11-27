@@ -36,6 +36,7 @@ const GOAL_ARROW_COLOR := Color(1.0, 0.84, 0.3)
 const Juice := preload("res://frost_camp/scenes/juice.gd")
 const Sfx := preload("res://frost_camp/scenes/sfx.gd")
 const MAX_FLYING_COINS := 10
+const LOW_FLYING_COINS := 3
 const SNOW_OFFSET := Vector3(0.0, 8.0, 2.0)
 ## 눈보라 화면: 안개 짙기(평소 → 눈보라), 하얀 막 투명도, 눈 속도, 바뀌는 데 걸리는 초
 const FOG_CALM := 0.0018
@@ -425,7 +426,8 @@ func _on_cash_collected(stall_index: int, amount: int, agent: SimAgent) -> void:
 		collector = $Workers.get_child(sim.workers.find(agent))
 	var stall := sim.stalls[stall_index]
 	var start := Vector3(stall.cash_pos.x, 0.3, stall.cash_pos.y)
-	var count := clampi(amount / stall.price, 1, MAX_FLYING_COINS)
+	var cap := LOW_FLYING_COINS if Graphics.is_low() else MAX_FLYING_COINS
+	var count := clampi(amount / stall.price, 1, cap)
 	for i in count:
 		var coin: Node3D = _coin_template.duplicate()
 		coin.visible = true

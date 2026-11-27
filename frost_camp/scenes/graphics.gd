@@ -1,9 +1,9 @@
 extends Node
-## 그래픽 품질 상·중·하. 사양이 낮은 기기에서도 돌아가게 단계별로 모델과 효과를 줄인다.
-## - 상: 모든 모델이 원래(고폴리) 모델이다.
-## - 중: 여럿이 한꺼번에 보이는 일꾼·손님·포탑은 저폴리 모델(theme.json의 low)로 바꾼다. 주인공과 가방은 원래 모델이다.
-## - 하: 저폴리 모델이 있으면 모두 바꾸고, 그림자를 가까이(20m)만 작은 그림자 맵으로 그리고, 눈을 줄이고, 3D 해상도를 낮춘다.
-##   (이 렌더러에서는 그림자를 아예 끄면 화면이 회색으로 어두워져서 끄지 않는다.)
+## 그래픽 품질 상·중·하. 사양이 낮은 기기에서도 돌아가게 단계별로 모델과 효과를 조절한다.
+## - 상: 고폴리 모델, MSAA 2x, 부드러운 그림자(40m, 2048), 눈 400, 3D 해상도 1.0.
+## - 중: 일꾼·손님·곰·포탑은 저폴리 모델(주인공·가방은 원래 모델), 그림자 32m, 눈 240, 3D 해상도 최대 1080p.
+## - 하: 전체 저폴리 모델, 딱딱한 그림자(20m, 1024), 일꾼·손님·곰 그림자 끄기, 모닥불 동적 불빛 끄기, 눈 100, 3D 해상도 최대 720p(0.75 이하).
+##   (이 렌더러에서는 해 그림자를 아예 끄면 화면이 회색으로 어두워져서 해 그림자는 유지한다.)
 ## 모델을 쓰는 화면은 "graphics_models" 그룹에 들어가 refresh_models()로 단계가 바뀐 것을 받는다.
 ## 고른 적이 없으면, 게임이 흐르기 시작하고 잠시 뒤 프레임을 재서 낮으면 저절로 "하"로 바꾼다.
 ## 고른 값(또는 저절로 바뀐 값)은 user://에 남아 다음 판에도 쓴다.
@@ -21,13 +21,19 @@ const CHECK_DELAY := 3.0
 const CHECK_TIME := 5.0
 ## 평균 프레임이 이보다 낮으면 "하"로 바꾼다
 const LOW_FPS := 40.0
-const SNOW_AMOUNT := 400
-const LOW_SNOW_AMOUNT := 120
+const SNOW_AMOUNTS := [100, 240, 400]
 const LOW_3D_SCALE := 0.75
-const SHADOW_DISTANCE := 40.0
-const LOW_SHADOW_DISTANCE := 20.0
-const SHADOW_MAP := 2048
-const LOW_SHADOW_MAP := 1024
+const MIN_3D_SCALE := 0.5
+## 단계별 3D 내부 해상도 세로 상한(px). 0이면 제한 없음.
+const SCALE_CAPS := [720.0, 1080.0, 0.0]
+const SHADOW_DISTANCES := [20.0, 32.0, 40.0]
+const SHADOW_MAPS := [1024, 2048, 2048]
+const SHADOW_FILTERS := [
+	RenderingServer.SHADOW_QUALITY_HARD,
+	RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
+	RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+]
+const MSAA_MODES := [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X]
 
 ## 지금 단계. 모델을 고르는 화면이 model()로 읽는다.
 static var level := MID
@@ -40,6 +46,17 @@ var _frames := 0
 var _check_start := 0
 
 
+static func is_low() -> bool:
+	return level == LOW
+
+
+## 노드 아래 모든 메시의 그림자 캐스팅을 켜거나 끈다.
+static func set_cast_shadow(root: Node, cast: bool) -> void:
+	var mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		mesh.cast_shadow = mode
+
+
 ## 지금 단계에서 쓸 모델 경로. lead는 주인공처럼 하나뿐인 모델로, "하"에서만 저폴리로 바꾼다.
 static func model(path: String, lead: bool = false) -> String:
 	var low: Dictionary = GameData.theme().get("low", {})
@@ -50,6 +67,7 @@ static func model(path: String, lead: bool = false) -> String:
 
 func setup(main: Node3D) -> void:
 	_main = main
+	_main.get_viewport().size_changed.connect(_apply_scale)
 	var saved := _read()
 	_decided = saved.get("decided", false)
 	# 예전 설정(보통/낮음)은 중/하로 읽는다.
@@ -66,16 +84,30 @@ func set_level(value: int) -> void:
 func _apply(value: int) -> void:
 	var models_changed := value != level
 	level = value
-	var low := level == LOW
 	var sun: DirectionalLight3D = _main.get_node("Sun")
-	sun.directional_shadow_max_distance = LOW_SHADOW_DISTANCE if low else SHADOW_DISTANCE
-	RenderingServer.directional_shadow_atlas_set_size(LOW_SHADOW_MAP if low else SHADOW_MAP, true)
+	sun.directional_shadow_max_distance = SHADOW_DISTANCES[level]
+	RenderingServer.directional_shadow_atlas_set_size(SHADOW_MAPS[level], true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_FILTERS[level])
 	var snow: CPUParticles3D = _main.get_node("Snow")
-	snow.amount = LOW_SNOW_AMOUNT if low else SNOW_AMOUNT
-	_main.get_viewport().scaling_3d_scale = LOW_3D_SCALE if low else 1.0
+	snow.amount = SNOW_AMOUNTS[level]
+	_main.get_viewport().msaa_3d = MSAA_MODES[level]
+	_apply_scale()
 	if models_changed:
 		get_tree().call_group(GROUP, "refresh_models")
 	changed.emit(level)
+
+
+## 고해상도·배율 화면에서도 목표 세로 픽셀 상한을 넘지 않게 3D 해상도 스케일을 맞춘다.
+func _apply_scale() -> void:
+	if _main == null:
+		return
+	var viewport := _main.get_viewport()
+	var base: float = LOW_3D_SCALE if level == LOW else 1.0
+	var cap: float = SCALE_CAPS[level]
+	var height := float(viewport.get_visible_rect().size.y)
+	if cap > 0.0 and height > 0.0:
+		base = clampf(minf(base, cap / height), MIN_3D_SCALE, 1.0)
+	viewport.scaling_3d_scale = base
 
 
 func _process(delta: float) -> void:

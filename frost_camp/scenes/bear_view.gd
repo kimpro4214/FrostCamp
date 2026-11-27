@@ -87,6 +87,7 @@ static func add_model(body: Node3D, fur: Color = Color.WHITE) -> void:
 	model.scale = Vector3.ONE * HEIGHT
 	model.rotation.y = PI  # 모델 머리는 +Z, 이 게임의 앞은 -Z다.
 	body.add_child(model)
+	Graphics.set_cast_shadow(model, not Graphics.is_low())
 	if fur == Color.WHITE:
 		return
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):

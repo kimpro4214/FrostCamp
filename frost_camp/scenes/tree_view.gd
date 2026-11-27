@@ -5,6 +5,7 @@ extends Node3D
 ## 빛나는 바위(플레이어만 캐는 보석)는 금빛으로 빛나고 위에 별이 떠서 오르내린다.
 
 const Juice := preload("res://frost_camp/scenes/juice.gd")
+const Graphics := preload("res://frost_camp/scenes/graphics.gd")
 const MODEL_SCALE := 2.6
 const CHIP_COLOR := Color(0.55, 0.36, 0.2)
 const SNOW_COLOR := Color(0.92, 0.95, 1.0)
@@ -111,6 +112,8 @@ func _on_tree_hit(hit_index: int, agent: SimAgent) -> void:
 		.set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	_crown.scale = Vector3(1.12, 0.88, 1.12)
 	tween.tween_property(_crown, "scale", Vector3.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if Graphics.is_low() and agent != sim.player:
+		return
 	_chips.restart()
 	_snow.restart()
 	var damage: int = agent.damage if agent is Worker else sim.stats.axe_damage
@@ -121,15 +124,18 @@ func _on_tree_felled(felled_index: int, agent: SimAgent) -> void:
 	if felled_index != index:
 		return
 	var axis := _away_axis(agent)
+	var show_fx := not Graphics.is_low() or agent == sim.player
 	var tween := create_tween()
 	tween.tween_method(func(a: float) -> void: _crown.quaternion = Quaternion(axis, a), 0.0, PI / 2.0, 0.35) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_callback(func() -> void:
 		_crown.visible = false
-		_chips.restart()
-		_snow.restart())
-	Juice.float_text(self, global_position + Vector3(0.0, 1.5, 0.0),
-		"+%d" % sim.drops_of(sim.trees[index]), Color(1.0, 0.85, 0.3), 80)
+		if show_fx:
+			_chips.restart()
+			_snow.restart())
+	if show_fx:
+		Juice.float_text(self, global_position + Vector3(0.0, 1.5, 0.0),
+			"+%d" % sim.drops_of(sim.trees[index]), Color(1.0, 0.85, 0.3), 80)
 
 
 ## 빙결정 바위: 반투명한 푸른 결정 기둥 몇 개를 비스듬히 모아 세운다.

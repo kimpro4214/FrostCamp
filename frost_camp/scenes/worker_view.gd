@@ -19,9 +19,10 @@ var _safe_velocity := Vector3.ZERO
 @onready var _model: Node3D = $Pivot/Model
 
 
-## 그래픽 단계가 바뀌면 몸 모델을 다시 고른다(graphics.gd가 부른다).
+## 그래픽 단계가 바뀌면 몸 모델과 그림자 캐스팅을 다시 맞춘다(graphics.gd가 부른다).
 func refresh_models() -> void:
 	_model.set_body(Graphics.model(GameData.theme().workers[sim.workers[index].role]))
+	Graphics.set_cast_shadow(_model, not Graphics.is_low())
 
 
 func setup(frost_sim: FrostSim, worker_index: int) -> void:
@@ -67,6 +68,7 @@ func setup(frost_sim: FrostSim, worker_index: int) -> void:
 		_model.set_holding(true)
 		sim.bear_hit.connect(func(i: int, agent: SimAgent) -> void: _on_hit(agent, sim.bears[i].pos))
 		sim.raider_hit.connect(func(i: int, agent: SimAgent) -> void: _on_hit(agent, sim.raid.bears[i].pos))
+	Graphics.set_cast_shadow(_model, not Graphics.is_low())
 
 
 func _physics_process(_delta: float) -> void:

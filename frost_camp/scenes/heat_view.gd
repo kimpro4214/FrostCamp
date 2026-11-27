@@ -8,6 +8,7 @@ const GROW_TIME := 0.6
 ## 레벨마다 불꽃이 이만큼 더 커진다
 const FLAME_GROWTH := 0.35
 const Juice := preload("res://frost_camp/scenes/juice.gd")
+const Graphics := preload("res://frost_camp/scenes/graphics.gd")
 const BAR_WIDTH := 1.4
 const BAR_HEIGHT := 0.16
 const BAR_Y := 2.3
@@ -50,7 +51,9 @@ func setup(frost_sim: FrostSim, source_index: int) -> void:
 	_light.light_energy = LIGHT_ENERGY
 	_light.omni_range = source.radius * LIGHT_REACH
 	_light.position.y = LIGHT_HEIGHT
+	_light.visible = not Graphics.is_low()
 	add_child(_light)
+	add_to_group(Graphics.GROUP)
 	_build_bar()
 	_smoke = Juice.make_burst(self, Color(0.35, 0.35, 0.38), 6, 0.3)
 	_smoke.one_shot = false
@@ -68,8 +71,9 @@ func setup(frost_sim: FrostSim, source_index: int) -> void:
 func _process(_delta: float) -> void:
 	var source := sim.heat_sources[index]
 	_update_fuel(source)
-	var t := Time.get_ticks_msec() / 1000.0
-	_light.light_energy = LIGHT_ENERGY + FLICKER * (sin(t * FLICKER_SPEED) + 0.5 * sin(t * FLICKER_SPEED * 2.3))
+	if _light.visible:
+		var t := Time.get_ticks_msec() / 1000.0
+		_light.light_energy = LIGHT_ENERGY + FLICKER * (sin(t * FLICKER_SPEED) + 0.5 * sin(t * FLICKER_SPEED * 2.3))
 	if source.level == _shown_level:
 		return
 	_shown_level = source.level
@@ -99,13 +103,18 @@ func _update_fuel(source: Dictionary) -> void:
 	_lit = lit
 	_flame.visible = lit
 	_range.visible = lit
-	_light.visible = lit
+	_light.visible = lit and not Graphics.is_low()
 	_smoke.emitting = not lit
 	if lit:
 		# Juice.pop은 크기를 1로 되돌리므로 원래 반경으로 직접 키운다.
 		_range.scale = Vector3(source.radius * 0.6, 1.0, source.radius * 0.6)
 		create_tween().tween_property(_range, "scale", Vector3(source.radius, 1.0, source.radius), 0.3) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## 그래픽 단계가 바뀌면 모닥불 동적 불빛을 켜거나 끈다(graphics.gd가 부른다).
+func refresh_models() -> void:
+	_light.visible = _lit and not Graphics.is_low()
 
 
 func _build_bar() -> void:

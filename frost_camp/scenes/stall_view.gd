@@ -161,9 +161,12 @@ func _exit_tree() -> void:
 	_clear_pool()
 
 
-## 그래픽 단계가 바뀌면 모아 둔 손님을 버려, 다음 손님부터 새 단계의 모델로 만든다(graphics.gd가 부른다).
+## 그래픽 단계가 바뀌면 모아 둔 손님을 버리고, 줄 서 있는 손님의 그림자 설정을 맞춘다(graphics.gd가 부른다).
 func refresh_models() -> void:
 	_clear_pool()
+	var cast := not Graphics.is_low()
+	for customer in _customers:
+		Graphics.set_cast_shadow(customer, cast)
 
 
 func _clear_pool() -> void:
@@ -195,6 +198,7 @@ func _make_customer() -> Node3D:
 	customer.set_meta("anim", anim)
 	# 손님은 서기·걷기만 하므로 팔은 늘 내린다(scenes/arm_drop.gd).
 	customer.find_children("*", "Skeleton3D", true, false)[0].add_child(ArmDrop.new())
+	Graphics.set_cast_shadow(customer, not Graphics.is_low())
 	return customer
 
 
