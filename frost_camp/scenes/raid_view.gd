@@ -10,6 +10,7 @@ extends Node3D
 const Juice := preload("res://frost_camp/scenes/juice.gd")
 const BearScene := preload("res://frost_camp/scenes/bear.tscn")
 const BearView := preload("res://frost_camp/scenes/bear_view.gd")
+const Graphics := preload("res://frost_camp/scenes/graphics.gd")
 const BOSS_SCALE := 2.5
 const MINION_SCALE := 0.7
 const BOSS_FUR := Color(0.2, 0.26, 0.38)
@@ -57,6 +58,7 @@ func setup(main: Node3D, frost_sim: FrostSim) -> void:
 	_camera = main.get_node("Camera3D")
 	if not raid.is_available():
 		return
+	add_to_group(Graphics.GROUP)
 	_build_portal()
 	_build_arena()
 	_boss = _make_bear(BOSS_SCALE, BOSS_FUR)
@@ -318,6 +320,19 @@ func _make_bear(size: float, fur: Color) -> Node3D:
 	bear.get_node("HpBar").visible = size >= BOSS_SCALE
 	add_child(bear)
 	return bear
+
+
+## 그래픽 단계가 바뀌면 보스와 졸개 곰 모델을 다시 붙인다(graphics.gd가 부른다).
+func refresh_models() -> void:
+	if _boss:
+		_swap_bear(_boss_body, BOSS_FUR)
+	for bear: Node3D in _minions.values():
+		_swap_bear(bear.get_node("Body"), MINION_FUR)
+
+
+static func _swap_bear(body: Node3D, fur: Color) -> void:
+	body.get_node("Model").free()
+	BearView.add_model(body, fur)
 
 
 func _sync_bear(bear: Node3D, body: Node3D, pos: Vector2, delta: float) -> void:
