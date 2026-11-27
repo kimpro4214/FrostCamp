@@ -41,6 +41,8 @@ signal worker_died(index: int)
 signal blizzard_warning
 signal blizzard_started
 signal blizzard_ended
+## 구매 외 경로(보스 처치 등)로 쇄빙선 부품을 얻었다(부품 id).
+signal part_unlocked(part: String)
 signal game_won
 
 var balance: Dictionary
@@ -334,6 +336,24 @@ func next_goal() -> PurchaseZone:
 		if is_zone_available(zone) and (best == null or zone.remaining() < best.remaining()):
 			best = zone
 	return best
+
+
+## 보스 처치로 얻는 쇄빙선 부품이 아직 남아 있으면 그 부품 id, 아니면 "".
+func missing_boss_part() -> String:
+	var part: String = str(balance.get("boss", {}).get("ship_part", ""))
+	if part != "" and part in balance.ending.ship_parts and not unlocked.has(part):
+		return part
+	return ""
+
+
+## 구매 외 경로(보스 처치 등)로 쇄빙선 부품을 해금하고 엔딩 여부를 확인한다.
+func unlock_ship_part(part: String) -> bool:
+	if part == "" or unlocked.has(part):
+		return false
+	unlocked[part] = true
+	_check_ending()
+	part_unlocked.emit(part)
+	return true
 
 
 ## 지금 시간에 탈출하면 받을 별 개수. balance.ending.star_minutes(분) 안이면 3개, 다음 값 안이면 2개, 아니면 1개.

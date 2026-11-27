@@ -168,3 +168,42 @@ func test_base_raid_continues_during_boss_raid() -> void:
 	Fixtures.run(sim, 1.0)
 	check(bear.pos.distance_to(start) > 0.5, "곰이 기지 쪽으로 움직인다")
 	check(bear.pos.distance_to(sim.player.pos) > 20.0, "레이드에 간 플레이어를 쫓지 않는다")
+
+
+func test_boss_win_unlocks_ship_part_and_completes_ending() -> void:
+	var sim := _make_sim()
+	sim.balance.boss.ship_part = "ship_core"
+	sim.balance.ending.ship_parts = ["ship_hull", "ship_mast", "ship_core"]
+	var got: Array[String] = []
+	sim.part_unlocked.connect(func(p: String) -> void: got.append(p))
+	sim._apply_effect({"unlock": "ship_hull"})
+	sim._apply_effect({"unlock": "ship_mast"})
+	check(not sim.won, "보스 부품이 없으면 아직 엔딩이 아니다")
+	check_eq(sim.missing_boss_part(), "ship_core", "남은 보스 부품을 알려 준다")
+	_start(sim)
+	sim.boss_raid.boss.hp = 1
+	sim.boss_raid.shoot(sim.boss_raid.boss.pos)
+	Fixtures.run(sim, 0.05)
+	check(sim.unlocked.has("ship_core"), "곰왕을 잡으면 빙하 코어를 얻는다")
+	check_eq(sim.missing_boss_part(), "", "얻은 뒤에는 남은 보스 부품이 없다")
+	check_eq(got, ["ship_core"], "부품 해금 신호가 한 번 나온다")
+	check(sim.won, "보스 부품까지 모으면 엔딩")
+
+
+func test_boss_ship_part_unlocks_once_before_ending() -> void:
+	var sim := _make_sim()
+	sim.balance.boss.ship_part = "ship_core"
+	sim.balance.ending.ship_parts = ["ship_hull", "ship_mast", "ship_core"]
+	var got: Array[String] = []
+	sim.part_unlocked.connect(func(p: String) -> void: got.append(p))
+	_start(sim)
+	sim.boss_raid.boss.hp = 1
+	sim.boss_raid.shoot(sim.boss_raid.boss.pos)
+	Fixtures.run(sim, 0.05)
+	check(not sim.won, "다른 부품이 남았으면 끝나지 않는다")
+	check_eq(got, ["ship_core"], "첫 처치에 부품 획득")
+	_start(sim)
+	sim.boss_raid.boss.hp = 1
+	sim.boss_raid.shoot(sim.boss_raid.boss.pos)
+	Fixtures.run(sim, 0.05)
+	check_eq(got, ["ship_core"], "두 번째 처치에는 중복 획득하지 않는다")

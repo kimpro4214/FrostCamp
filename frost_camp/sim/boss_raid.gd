@@ -348,11 +348,12 @@ func _clamp_arena(p: Vector2) -> Vector2:
 	return arena_center + offset.limit_length(arena_radius)
 
 
-## 레이드를 끝내고 기지 입구 옆으로 돌아온다. 이기면 돈과 보석을 받고 곰왕이 다음엔 더 강해진다.
+## 레이드를 끝내고 기지 입구 옆으로 돌아온다. 이기면 돈과 보석을 받고(첫 처치 시 쇄빙선 부품도 획득) 곰왕이 다음엔 더 강해진다.
 func _finish(won: bool) -> void:
 	active = false
 	reopen_left = float(config.get("reopen_delay", 0.0))
 	var reward := 0
+	var part := ""
 	if won:
 		reward = int(float(config.reward) * (1.0 + float(config.reward_growth) * wins))
 		wins += 1
@@ -361,6 +362,7 @@ func _finish(won: bool) -> void:
 		for k in int(config.gems):
 			if not sim.player.stack.push("gem"):
 				sim.money += int(sim.balance.items.gem.price)
+		part = str(config.get("ship_part", ""))
 	minions.clear()
 	slams.clear()
 	var back := portal_pos + Vector2(2.0, -0.6)  # 입구 옆, 남쪽 방벽 안쪽
@@ -370,3 +372,5 @@ func _finish(won: bool) -> void:
 	for id in mercs():
 		sim.workers[id].pos = back
 	ended.emit(won, reward)
+	if part != "":
+		sim.unlock_ship_part(part)

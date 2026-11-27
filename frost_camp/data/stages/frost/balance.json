@@ -118,7 +118,8 @@
 		"minion_damage": 1,
 		"reward": 1500,
 		"reward_growth": 0.5,
-		"gems": 2
+		"gems": 2,
+		"ship_part": "ship_core"
 	},
 	"weapons": {
 		"harpoon": { "cooldown": 0.35, "damage": [3, 4, 6], "range": 12.0 },
@@ -373,7 +374,7 @@
 		}
 	},
 	"ending": {
-		"ship_parts": ["ship_hull", "ship_engine", "ship_blade", "ship_mast", "ship_fuel"],
+		"ship_parts": ["ship_hull", "ship_engine", "ship_blade", "ship_mast", "ship_fuel", "ship_core"],
 		"star_minutes": [30.0, 40.0]
 	}
 }
