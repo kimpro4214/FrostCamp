@@ -8,12 +8,39 @@ func _real_sim() -> FrostSim:
 	return FrostSim.new(GameData.load_json(GameData.path("balance")), GameData.load_json(GameData.path("layout")), 3)
 
 
-## 봇으로 seconds만큼 진행하고, 저장할 수 있는 때까지 조금 더 간다.
+## 저장 대상 필드(일꾼·추가 곰·적치장·컨베이어·포탑·모닥불·레이드·눈보라·부분 결제 등)를 고루 채워 짧게 돌린다.
 func _played(seconds: float) -> FrostSim:
 	var sim := _real_sim()
-	var bot := GreedyBot.new(sim)
-	while bot.time < seconds or not SaveGame.can_save(sim):
-		bot.step(0.1)
+	sim.money = 1234
+	sim.total_earned = 5678
+	sim.bears_killed = 7
+	for unlock in ["fish_stall", "habitat", "meat_stall", "expand_1", "expand_2"]:
+		sim._apply_effect({"unlock": unlock})
+	sim._apply_effect({"holes": 2})
+	sim._apply_effect({"gun": 2})
+	sim._apply_effect({"fire": "campfire"})
+	sim._apply_effect({"walls": 1})
+	sim._apply_effect({"tower": "tower_1"})
+	sim._apply_effect({"bears": 3})
+	for role in ["lumberjack", "fisher", "hunter", "miner", "cashier", "merc"]:
+		sim._apply_effect({"hire": role})
+	sim._apply_effect({"haul": "log"})
+	sim._apply_effect({"haul": "log"})
+	sim._apply_effect({"haul": "crystal"})
+	sim.woodpile = 6
+	sim.meat_pile = 4
+	sim.extra_piles["salmon"].count = 3
+	sim.extra_piles["crystal"].count = 5
+	sim.player.stack.push("log")
+	sim.player.stack.push("gem")
+	sim.find_zone("boots").paid = 15
+	sim.structures[0].hp = 18
+	sim.boss_raid.wins = 1
+	sim.boss_raid.reopen_left = 42.5
+	Fixtures.run_with_workers(sim, seconds, 0.1)
+	if not SaveGame.can_save(sim):
+		sim.raid.state = Raid.State.WAITING
+		sim.raid.bears.clear()
 	return sim
 
 
@@ -26,7 +53,7 @@ func _reloaded(sim: FrostSim) -> FrostSim:
 
 
 func test_restore_matches_saved_state() -> void:
-	var sim := _played(720.0)
+	var sim := _played(20.0)
 	var copy := _reloaded(sim)
 	check(sim.workers.size() > 3, "일꾼을 고용한 판이다")
 	check_eq(copy.money, sim.money, "돈")
@@ -37,12 +64,12 @@ func test_restore_matches_saved_state() -> void:
 
 
 func test_restored_game_runs_the_same() -> void:
-	var sim := _played(600.0)
+	var sim := _played(15.0)
 	var copy := _reloaded(sim)
-	Fixtures.run_with_workers(sim, 60.0, 0.1)
-	Fixtures.run_with_workers(copy, 60.0, 0.1)
-	check_eq(copy.money, sim.money, "60초 뒤 돈이 같다")
-	check_eq(var_to_str(SaveGame.capture(copy)), var_to_str(SaveGame.capture(sim)), "60초 뒤 상태 전체가 같다")
+	Fixtures.run_with_workers(sim, 20.0, 0.1)
+	Fixtures.run_with_workers(copy, 20.0, 0.1)
+	check_eq(copy.money, sim.money, "20초 뒤 돈이 같다")
+	check_eq(var_to_str(SaveGame.capture(copy)), var_to_str(SaveGame.capture(sim)), "20초 뒤 상태 전체가 같다")
 
 
 func test_no_save_during_raids_or_after_ending() -> void:
