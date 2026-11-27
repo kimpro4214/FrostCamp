@@ -13,16 +13,23 @@ uniform float snow_from = 0.55;
 // 경계를 흔드는 정도
 uniform float edge_jitter = 0.12;
 
+varying vec3 world_normal;
+varying vec3 world_pos;
+
 float hash(vec3 p) {
 	return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 }
 
+void vertex() {
+	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
 void fragment() {
 	vec4 base = texture(albedo_texture, UV) * albedo_color;
-	vec3 world_normal = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	vec3 world_pos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 n = normalize(world_normal);
 	float from = snow_from + (hash(world_pos * 2.5) - 0.5) * edge_jitter;
-	float snow = smoothstep(from, from + 0.05, world_normal.y);
+	float snow = smoothstep(from, from + 0.05, n.y);
 	ALBEDO = mix(base.rgb, snow_color.rgb, snow);
 	METALLIC = mix(metallic, 0.0, snow);
 	ROUGHNESS = 1.0;
