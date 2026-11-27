@@ -16,7 +16,7 @@ Project rules:
 - Record bot results and AI experiment logs in `playtest/`.
 - Record human QA feedback, the choices made from it, and later fun judgments in `playtest/human_qa_log.md`.
 - Split commits into small, fine-grained units of work.
-- Write commit messages as `type: Korean description` with a type such as `feat`, `fix`, `docs`, `test`, or `chore`. Do not use a scope like `feat(legion):`. Name the game in the description when needed.
+- Write commit messages as `type: Korean description` with a type such as `feat`, `fix`, `docs`, `test`, or `chore`. Do not use a scope like `feat(legion):` and do not prefix the description with the game name (e.g. `프로스트 캠프`).
 - Do not add `Co-Authored-By: Claude` or other AI attribution lines to commit messages.
 
 **Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
