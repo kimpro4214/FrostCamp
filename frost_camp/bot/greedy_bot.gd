@@ -4,7 +4,7 @@ extends RefCounted
 ## 습격 곰이 오면 먼저 막고, 부서진 시설은 돈이 모이는 대로 고친다.
 ## 길찾기 없이 직선으로 움직이되 지역 울타리는 입구로 드나든다. 규칙 판정은 게임과 같은 FrostSim이 한다.
 
-const STOP_DIST := {"tree": 1.0, "bear": 1.0, "hole": 0.3, "stall": 1.0, "cash": 0.4, "zone": 0.4, "gate": 0.05, "heat": 1.0}
+const STOP_DIST := {"tree": 1.0, "bear": 1.0, "hole": 0.3, "stall": 1.0, "cash": 0.4, "zone": 0.4, "gate": 0.05, "heat": 1.0, "portal": 0.3}
 ## 온기가 이 비율 밑으로 떨어지면 불가로 가서 WARM_UNTIL까지 녹인다.
 const WARM_BELOW := 0.2
 const WARM_UNTIL := 0.95
@@ -24,30 +24,71 @@ var _warming := false
 func _init(frost_sim: FrostSim) -> void:
 	sim = frost_sim
 	sim.zone_purchased.connect(func(id: String, level: int) -> void: purchases.append([time, id, level]))
+	sim.part_unlocked.connect(func(part: String) -> void: purchases.append([time, part, 1]))
 
 
 func step(delta: float) -> void:
-	var target := _route(_choose_target())
-	var agent := sim.player
-	var to_target: Vector2 = target.pos - agent.pos
-	if to_target.length() > STOP_DIST[target.kind]:
-		agent.pos += to_target.limit_length(sim.agent_speed(agent) * delta)
+	if sim.boss_raid.active:
+		_step_boss(delta)
+	else:
+		var target := _route(_choose_target())
+		var agent := sim.player
+		var to_target: Vector2 = target.pos - agent.pos
+		if to_target.length() > STOP_DIST[target.kind]:
+			agent.pos += to_target.limit_length(sim.agent_speed(agent) * delta)
 	# 일꾼은 worker_brain이 정한 목표로 직선 이동한다(게임에서는 길찾기).
 	for worker in sim.workers:
+		if worker.role == "merc" and sim.boss_raid.active:
+			continue
 		if worker.pos.distance_to(worker.target.pos) > worker.target.stop:
 			worker.pos = worker.pos.move_toward(worker.target.pos, sim.agent_speed(worker) * delta)
 	sim.tick(delta)
 	time += delta
 
 
+## 보스 레이드 중에는 빨간 원을 피하며 곰왕과 거리를 두고 쏜다.
+func _step_boss(delta: float) -> void:
+	var raid := sim.boss_raid
+	var p := sim.player.pos
+	var move := Vector2.ZERO
+	var slam_r := float(raid.config.slam_radius) + 0.8
+	for s: Dictionary in raid.slams:
+		if not s.done and p.distance_to(s.pos) < slam_r:
+			var away: Vector2 = p - s.pos
+			move += (away.normalized() if away.length() > 0.01 else Vector2.RIGHT) * 3.0
+	if move == Vector2.ZERO:
+		var threat: Vector2 = raid.boss.pos
+		var threat_dist := p.distance_to(threat)
+		for m: Dictionary in raid.minions:
+			if m.alive and p.distance_to(m.pos) < threat_dist:
+				threat = m.pos
+				threat_dist = p.distance_to(m.pos)
+		var away := (p - threat).normalized() if threat_dist > 0.01 else Vector2.DOWN
+		var tangent := Vector2(-away.y, away.x)
+		var center_pull := (raid.arena_center - p).normalized() if p.distance_to(raid.arena_center) > raid.arena_radius - 2.5 else Vector2.ZERO
+		if threat_dist < 5.0:
+			move = (away + tangent * 0.8 + center_pull * 0.9).normalized()
+		else:
+			move = (tangent + center_pull * 0.6).normalized()
+	sim.player.pos = raid._clamp_arena(p + move.limit_length(1.0) * sim.agent_speed(sim.player) * delta)
+	if raid.cooldown <= 0.0:
+		var aim: Vector2 = raid.boss.pos
+		var best := 5.0
+		for m: Dictionary in raid.minions:
+			if m.alive and sim.player.pos.distance_to(m.pos) < best:
+				best = sim.player.pos.distance_to(m.pos)
+				aim = m.pos
+		raid.shoot(aim)
+
+
 ## 살 수 있는 존 중 남은 금액이 가장 적은 것(화면의 다음 목표와 같다). 없으면 null.
-## 레이드용 존(용병, 무기)은 봇이 레이드를 가지 않으니 사지 않는다.
+## 레이드용 존(용병, 무기)은 봇이 사지 않는다.
 func cheapest_zone() -> PurchaseZone:
 	return sim.next_goal()
 
 
 func is_done() -> bool:
-	return cheapest_zone() == null
+	return cheapest_zone() == null and sim.missing_boss_part() == ""
 
 
 func _choose_target() -> Dictionary:
@@ -82,6 +123,11 @@ func _choose_target() -> Dictionary:
 			return {"kind": "zone", "pos": structure.repair.pos}
 
 	var zone := cheapest_zone()
+	# 보스 처치 부품이 남았고 습격 직후 여유가 있거나 살 존이 더 없으면 빙하 동굴로 간다.
+	if sim.missing_boss_part() != "" and sim.boss_raid.can_start():
+		var safe_window := sim.gun_level >= 3 and sim.raid.state == Raid.State.WAITING and sim.raid.time_left > 50.0
+		if zone == null or safe_window:
+			return {"kind": "portal", "pos": sim.boss_raid.portal_pos}
 	if zone and sim.money >= zone.remaining():
 		return {"kind": "zone", "pos": zone.pos}
 	if _delivering:
