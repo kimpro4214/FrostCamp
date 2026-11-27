@@ -104,8 +104,8 @@ func _add_wall(a: Vector2, b: Vector2) -> void:
 		var step := length / count
 		var pieces: Array[Transform3D] = []
 		for i in count:
-			var basis := Basis.from_scale(Vector3(step / 0.5, FENCE_SCALE, FENCE_SCALE))
-			pieces.append(Transform3D(basis, Vector3(-length / 2.0 + (i + 0.5) * step, -WALL_HEIGHT / 2.0, 0.0)))
+			var fence_basis := Basis.from_scale(Vector3(step / 0.5, FENCE_SCALE, FENCE_SCALE))
+			pieces.append(Transform3D(fence_basis, Vector3(-length / 2.0 + (i + 0.5) * step, -WALL_HEIGHT / 2.0, 0.0)))
 		var model: Node3D = FenceModel.instantiate()
 		for source: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 			var local := source.transform

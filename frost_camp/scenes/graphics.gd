@@ -98,10 +98,10 @@ func _apply(value: int) -> void:
 	var sun: DirectionalLight3D = _main.get_node("Sun")
 	sun.directional_shadow_max_distance = SHADOW_DISTANCES[level]
 	RenderingServer.directional_shadow_atlas_set_size(SHADOW_MAPS[level], true)
-	RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_FILTERS[level])
+	RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_FILTERS[level] as RenderingServer.ShadowQuality)
 	var snow: CPUParticles3D = _main.get_node("Snow")
 	snow.amount = SNOW_AMOUNTS[level]
-	_main.get_viewport().msaa_3d = MSAA_MODES[level]
+	_main.get_viewport().msaa_3d = MSAA_MODES[level] as Viewport.MSAA
 	_apply_scale()
 	if models_changed:
 		get_tree().call_group(GROUP, "refresh_models")
