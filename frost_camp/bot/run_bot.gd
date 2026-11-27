@@ -29,30 +29,74 @@ const MILESTONES := [
 
 
 func _initialize() -> void:
-	for arg in OS.get_cmdline_user_args():
+	var started := Time.get_ticks_msec()
+	var user_args := OS.get_cmdline_user_args()
+	var single_seed := -1
+	var out_file := ""
+	var label := ""
+	for arg in user_args:
 		if arg.begins_with("stage="):
 			GameData.stage = arg.trim_prefix("stage=")
-	var runs: Array = []
-	for seed_value in SEEDS:
-		runs.append(_run(seed_value))
-
+		elif arg.begins_with("seed="):
+			single_seed = int(arg.trim_prefix("seed="))
+		elif arg.begins_with("out="):
+			out_file = arg.trim_prefix("out=")
+		elif arg != "ignore_cold" and label == "":
+			label = arg
+	var warm_up := not user_args.has("ignore_cold")
+	if single_seed >= 0:
+		var result := _run(single_seed, warm_up)
+		var f := FileAccess.open(out_file, FileAccess.WRITE)
+		if f:
+			f.store_var(result)
+		quit(0)
+		return
+	var runs := _run_parallel(warm_up)
 	var stamp := Time.get_date_string_from_system()
-	var label := OS.get_cmdline_user_args()
-	if not label.is_empty():
-		stamp += "_" + label[0]
+	if label != "":
+		stamp += "_" + label
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
 	_write_csv(OUT_DIR + "%s_greedy_money.csv" % stamp, runs[0].samples)
 	_write_report(OUT_DIR + "%s_greedy.md" % stamp, runs)
 	var endings := runs.map(func(r: Dictionary) -> String: return "%.1f" % (r.reached.get("ending", -60.0) / 60.0))
-	print("봇 종료: 시드별 엔딩(분) %s" % ", ".join(endings))
+	var elapsed := (Time.get_ticks_msec() - started) / 1000.0
+	print("봇 종료: 시드별 엔딩(분) %s (%.1f초)" % [", ".join(endings), elapsed])
 	quit(0)
 
 
+## 시드마다 별도 헤드리스 프로세스로 병렬 실행한다(GDScript 스레드 경합 회피).
+func _run_parallel(warm_up: bool) -> Array:
+	var exe := OS.get_executable_path()
+	var project_dir := ProjectSettings.globalize_path("res://")
+	var pids: Array[int] = []
+	var paths: Array[String] = []
+	for seed_value in SEEDS:
+		var path := "user://_bot_seed_%d_%d.dat" % [OS.get_process_id(), seed_value]
+		paths.append(path)
+		var args: PackedStringArray = [
+			"--headless", "--path", project_dir, "-s", "res://frost_camp/bot/run_bot.gd", "--",
+			"stage=" + GameData.stage, "seed=%d" % seed_value, "out=" + path,
+		]
+		if not warm_up:
+			args.append("ignore_cold")
+		pids.append(OS.create_process(exe, args))
+	for pid in pids:
+		while OS.is_process_running(pid):
+			OS.delay_msec(20)
+	var runs: Array = []
+	for path in paths:
+		var f := FileAccess.open(path, FileAccess.READ)
+		runs.append(f.get_var() if f else {})
+		f = null
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	return runs
+
+
 ## 시드 하나로 엔딩(또는 시간 초과)까지 돌린다.
-func _run(seed_value: int) -> Dictionary:
+func _run(seed_value: int, warm_up: bool) -> Dictionary:
 	var sim := FrostSim.new(GameData.load_json(GameData.path("balance")), GameData.load_json(GameData.path("layout")), seed_value)
 	var bot := GreedyBot.new(sim)
-	bot.warm_up = not OS.get_cmdline_user_args().has("ignore_cold")
+	bot.warm_up = warm_up
 	# 습격 피해 기록: 부서진 횟수, 수리 횟수와 비용, 시설이 멈춰 있던 시간(시설 수 × 초)
 	var raid_stats := {"broken": 0, "repairs": 0, "repair_spent": 0, "down_time": 0.0}
 	sim.structure_broken.connect(func(_i: int) -> void: raid_stats.broken += 1)
@@ -76,7 +120,13 @@ func _run(seed_value: int) -> Dictionary:
 			reached[p[1]] = p[0]
 	if sim.won:
 		reached["ending"] = sim.time
-	return {"seed": seed_value, "bot": bot, "sim": sim, "samples": samples, "reached": reached, "raid": raid_stats}
+	return {
+		"seed": seed_value, "warm_up": warm_up, "outcome": _outcome(bot, sim),
+		"total_earned": sim.total_earned, "bears_killed": sim.bears_killed,
+		"workers": sim.workers.size(), "log_served": sim.stalls[0].served, "meat_served": sim.stalls[1].served,
+		"raid_wave": sim.raid.wave, "purchases": bot.purchases,
+		"samples": samples, "reached": reached, "raid": raid_stats,
+	}
 
 
 func _total_spent(sim: FrostSim) -> int:
@@ -100,7 +150,7 @@ func _write_report(path: String, runs: Array) -> void:
 	lines.append("# 탐욕 봇 결과 (%s)" % Time.get_datetime_string_from_system(false, true))
 	lines.append("")
 	lines.append("- 규칙: 살 수 있는 존 중 남은 금액이 가장 싼 것을 산다. 직선 이동, 충돌 무시. %s" % (
-		"온기 20% 밑이면 불가에서 녹인다." if runs[0].bot.warm_up else "추위를 무시한다."))
+		"온기 20% 밑이면 불가에서 녹인다." if runs[0].warm_up else "추위를 무시한다."))
 	lines.append("- 시드 %s (곰 배회가 달라진다)" % ", ".join(SEEDS.map(func(s: int) -> String: return str(s))))
 	lines.append("")
 	lines.append("## 단계별 도달 시각과 기획서 목표")
@@ -130,10 +180,9 @@ func _write_report(path: String, runs: Array) -> void:
 	lines.append("| 시드 | 결과 | 번 돈 | 잡은 곰 | 일꾼 | 원목 판매 | 고기 판매 |")
 	lines.append("|---|---|---|---|---|---|---|")
 	for r in runs:
-		var sim: FrostSim = r.sim
 		lines.append("| %d | %s | $%d | %d | %d | %d | %d |" % [
-			r.seed, _outcome(r.bot, sim), sim.total_earned, sim.bears_killed, sim.workers.size(),
-			sim.stalls[0].served, sim.stalls[1].served])
+			r.seed, r.outcome, r.total_earned, r.bears_killed, r.workers,
+			r.log_served, r.meat_served])
 	lines.append("")
 	lines.append("## 습격 피해")
 	lines.append("")
@@ -142,7 +191,7 @@ func _write_report(path: String, runs: Array) -> void:
 	for r in runs:
 		var raid: Dictionary = r.raid
 		lines.append("| %d | %d | %d | %d | $%d | %s |" % [
-			r.seed, r.sim.raid.wave, raid.broken, raid.repairs, raid.repair_spent, _clock(raid.down_time)])
+			r.seed, r.raid_wave, raid.broken, raid.repairs, raid.repair_spent, _clock(raid.down_time)])
 	lines.append("")
 	lines.append("시설이 멈춘 시간은 부서져 있던 시설 수를 시간에 걸쳐 더한 값이다(두 개가 1분 부서져 있으면 2분).")
 	lines.append("")
@@ -150,7 +199,7 @@ func _write_report(path: String, runs: Array) -> void:
 	lines.append("")
 	lines.append("| 시각 | 구매 | 레벨 |")
 	lines.append("|---|---|---|")
-	for p in runs[0].bot.purchases:
+	for p in runs[0].purchases:
 		lines.append("| %s | %s | %d |" % [_clock(p[0]), p[1], p[2]])
 	lines.append("")
 	lines.append("시드 %d의 돈 곡선은 같은 이름의 `_greedy_money.csv`에 있다." % runs[0].seed)
