@@ -78,6 +78,7 @@ var started := false
 ## 구매 존 id → 화면에 보일 이름(text.json)
 var _zone_names := {}
 var _pause: CanvasLayer
+var _graphics: Node
 ## 이번 판이 저장에서 되살린 판이면 true(시작 화면과 규칙 슬라이드를 건너뛴다)
 var _resuming := false
 var _save_timer := 0.0
@@ -98,10 +99,10 @@ func _ready() -> void:
 			SaveGame.restore(sim, data)
 			_resuming = true
 	# 그래픽 단계를 먼저 읽어, 화면들이 처음부터 그 단계의 모델로 만들어지게 한다.
-	var graphics := Graphics.new()
-	add_child(graphics)
-	graphics.setup(self)
-	graphics.auto_lowered.connect(func(lv: int) -> void: _hud.show_toast("화면이 느려 그래픽을 '%s' 단계로 낮췄다" % Graphics.NAMES[lv]))
+	_graphics = Graphics.new()
+	add_child(_graphics)
+	_graphics.setup(self)
+	_graphics.auto_lowered.connect(func(lv: int) -> void: _hud.show_toast("화면이 느려 그래픽을 '%s' 단계로 낮췄다" % Graphics.NAMES[lv]))
 	_player.setup(sim, _hud.joystick)
 	_sfx = Sfx.new()
 	add_child(_sfx)
@@ -211,7 +212,7 @@ func _ready() -> void:
 			_sfx.play("shoot"))
 	_pause = PauseMenu.new()
 	add_child(_pause)
-	_pause.setup_graphics(graphics)
+	_pause.setup_graphics(_graphics)
 	_pause.setup_speed(self)
 	Engine.time_scale = speed
 	_pause.opened.connect(_save)
@@ -497,6 +498,7 @@ func _show_title() -> void:
 	_player.set_physics_process(false)
 	var title := Title.new()
 	add_child(title)
+	title.setup_graphics(_graphics)
 	# 새로 시작하면 지난 저장을 지운다.
 	title.started.connect(func() -> void:
 		SaveGame.delete()

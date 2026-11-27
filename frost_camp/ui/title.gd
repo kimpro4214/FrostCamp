@@ -10,6 +10,9 @@ const UiStyle := preload("res://frost_camp/ui/ui_style.gd")
 const Records := preload("res://frost_camp/ui/records.gd")
 
 var _root: Control
+var _graphics: Node
+var _graphics_button: Button
+var _graphics_desc: Label
 
 
 func _ready() -> void:
@@ -87,7 +90,45 @@ func _ready() -> void:
 	version.offset_bottom = -12.0
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_root.add_child(version)
+	var gfx_bar := HBoxContainer.new()
+	gfx_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	gfx_bar.offset_left = 16.0
+	gfx_bar.offset_top = -60.0
+	gfx_bar.offset_right = 620.0
+	gfx_bar.offset_bottom = -12.0
+	gfx_bar.add_theme_constant_override("separation", 12)
+	_root.add_child(gfx_bar)
+	_graphics_button = Button.new()
+	_graphics_button.name = "Graphics"
+	_graphics_button.custom_minimum_size = Vector2(150, 44)
+	_graphics_button.focus_mode = Control.FOCUS_NONE
+	_graphics_button.visible = false
+	UiStyle.style_button(_graphics_button, 22)
+	gfx_bar.add_child(_graphics_button)
+	_graphics_desc = UiStyle.label("", 18, Color(0.8, 0.88, 0.96, 0.85))
+	_graphics_desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_graphics_desc.visible = false
+	gfx_bar.add_child(_graphics_desc)
 	(resume if resume else start).grab_focus.call_deferred()
+
+
+## 시작 화면 왼쪽 아래에서 바로 그래픽 단계를 바꿀 수 있게 잇는다(상 → 중 → 하 → 상).
+func setup_graphics(graphics: Node) -> void:
+	_graphics = graphics
+	_graphics_button.visible = true
+	_graphics_desc.visible = true
+	_update_graphics(graphics.level)
+	graphics.changed.connect(_update_graphics)
+	_graphics_button.pressed.connect(_cycle_graphics)
+
+
+func _update_graphics(level: int) -> void:
+	_graphics_button.text = "그래픽: " + _graphics.NAMES[level]
+	_graphics_desc.text = _graphics.DESCRIPTIONS[level]
+
+
+func _cycle_graphics() -> void:
+	_graphics.set_level((_graphics.level + 2) % 3)
 
 
 func _unhandled_input(event: InputEvent) -> void:

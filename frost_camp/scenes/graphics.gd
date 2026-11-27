@@ -14,6 +14,11 @@ signal auto_lowered(level: int)
 
 enum { LOW, MID, HIGH }
 const NAMES := ["하", "중", "상"]
+const DESCRIPTIONS := [
+	"저폴리 · 그림자·효과 최소화 · 저사양 권장",
+	"균형 잡힌 모델과 그림자 · 기본 권장",
+	"고화질 모델 · 선명한 윤곽 · 부드러운 그림자",
+]
 const PATH := "user://frost_settings.json"
 const GROUP := "graphics_models"
 ## 시작(또는 단계 변경) 뒤 이만큼 실제 시간이 지난 뒤부터 CHECK_TIME초 단위로 프레임을 잰다

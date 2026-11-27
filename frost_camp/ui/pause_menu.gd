@@ -11,6 +11,7 @@ const PauseIcon := preload("res://frost_camp/assets/icons/pause.png")
 var _button: Button
 var _overlay: Control
 var _graphics_button: Button
+var _graphics_desc: Label
 var _speed_button: Button
 
 
@@ -90,6 +91,10 @@ func _build_overlay() -> void:
 	_graphics_button = _menu_button("그래픽: 중", "Graphics", func() -> void: pass)
 	_graphics_button.visible = false
 	box.add_child(_graphics_button)
+	_graphics_desc = UiStyle.label("", 18, Color(0.75, 0.85, 0.96, 0.9))
+	_graphics_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_graphics_desc.visible = false
+	box.add_child(_graphics_desc)
 	_speed_button = _menu_button("배속: x1", "Speed", func() -> void: pass)
 	_speed_button.visible = false
 	box.add_child(_speed_button)
@@ -113,7 +118,10 @@ func _menu_button(text: String, node_name: String, action: Callable) -> Button:
 ## 그래픽 품질 버튼을 잇는다(누를 때마다 상 → 중 → 하 → 상).
 func setup_graphics(graphics: Node) -> void:
 	_graphics_button.visible = true
-	var update_text := func(level: int) -> void: _graphics_button.text = "그래픽: " + graphics.NAMES[level]
+	_graphics_desc.visible = true
+	var update_text := func(level: int) -> void:
+		_graphics_button.text = "그래픽: " + graphics.NAMES[level]
+		_graphics_desc.text = graphics.DESCRIPTIONS[level]
 	update_text.call(graphics.level)
 	graphics.changed.connect(update_text)
 	_graphics_button.pressed.connect(func() -> void: graphics.set_level((graphics.level + 2) % 3))
