@@ -38,6 +38,8 @@ func _played(seconds: float) -> FrostSim:
 	sim.boss_raid.wins = 1
 	sim.boss_raid.reopen_left = 42.5
 	sim.core_carried = true
+	if sim.pending_perk_tier > 0:
+		sim.choose_perk(str(sim.perk_options(sim.pending_perk_tier)[0].id))
 	Fixtures.run_with_workers(sim, seconds, 0.1)
 	if not SaveGame.can_save(sim):
 		sim.raid.state = Raid.State.WAITING
@@ -92,3 +94,20 @@ func test_merc_stuck_outside_walls_comes_back_inside() -> void:
 	sim.workers[0].pos = Vector2(-70, 40)  # 예전 판: 레이드가 끝난 뒤 방벽 밖에 갇힌 자리
 	var copy := _reloaded(sim)
 	check(copy.is_in_base(copy.workers[0].pos), "이어하면 방벽 밖 용병이 기지 안에서 시작한다")
+
+
+func test_perk_pending_blocks_save_and_restore_syncs_discounts() -> void:
+	var sim := _real_sim()
+	sim._apply_effect({"fire": "campfire"})
+	check(not SaveGame.can_save(sim), "특전 선택 대기 중에는 저장하지 않는다")
+	sim.choose_perk("merchant_sense")
+	check(SaveGame.can_save(sim), "특전 선택 뒤에는 저장한다")
+	sim._apply_effect({"fire": "campfire"})
+	sim.choose_perk("iron_engineer")
+	sim._apply_effect({"fire": "campfire"})
+	sim.choose_perk("ship_express")
+	sim.damage_structure(0, 999)
+	var copy := _reloaded(sim)
+	check_eq(copy.perks, ["merchant_sense", "iron_engineer", "ship_express"], "선택한 특전이 복원된다")
+	check_eq(copy.find_zone("ship_hull").cost(), sim.find_zone("ship_hull").cost(), "쇄빙선 부품 할인 가격이 복원된다")
+	check_eq(copy.structures[0].repair.cost(), sim.structures[0].repair.cost(), "수리비 할인이 복원된다")

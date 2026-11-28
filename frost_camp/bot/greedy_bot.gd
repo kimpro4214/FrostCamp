@@ -17,6 +17,8 @@ var time := 0.0
 var purchases: Array = []
 ## false면 추위를 무시한다(추위 압박이 의미 있는지 비교할 때 쓴다).
 var warm_up := true
+## 모닥불 특전 3장 중 몇 번 카드를 고를지(0, 1, 2).
+var perk_index := 0
 var _delivering := false
 var _warming := false
 
@@ -28,6 +30,10 @@ func _init(frost_sim: FrostSim) -> void:
 
 
 func step(delta: float) -> void:
+	if sim.pending_perk_tier > 0:
+		var opts := sim.perk_options(sim.pending_perk_tier)
+		if not opts.is_empty():
+			sim.choose_perk(str(opts[clampi(perk_index, 0, opts.size() - 1)].id))
 	if sim.boss_raid.active:
 		_step_boss(delta)
 	else:

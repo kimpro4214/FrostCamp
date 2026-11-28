@@ -34,6 +34,7 @@ func _initialize() -> void:
 	var single_seed := -1
 	var out_file := ""
 	var label := ""
+	var perk_index := 0
 	for arg in user_args:
 		if arg.begins_with("stage="):
 			GameData.stage = arg.trim_prefix("stage=")
@@ -41,17 +42,19 @@ func _initialize() -> void:
 			single_seed = int(arg.trim_prefix("seed="))
 		elif arg.begins_with("out="):
 			out_file = arg.trim_prefix("out=")
+		elif arg.begins_with("perk="):
+			perk_index = int(arg.trim_prefix("perk="))
 		elif arg != "ignore_cold" and label == "":
 			label = arg
 	var warm_up := not user_args.has("ignore_cold")
 	if single_seed >= 0:
-		var result := _run(single_seed, warm_up)
+		var result := _run(single_seed, warm_up, perk_index)
 		var f := FileAccess.open(out_file, FileAccess.WRITE)
 		if f:
 			f.store_var(result)
 		quit(0)
 		return
-	var runs := _run_parallel(warm_up)
+	var runs := _run_parallel(warm_up, perk_index)
 	var stamp := Time.get_date_string_from_system()
 	if label != "":
 		stamp += "_" + label
@@ -65,7 +68,7 @@ func _initialize() -> void:
 
 
 ## 시드마다 별도 헤드리스 프로세스로 병렬 실행한다(GDScript 스레드 경합 회피).
-func _run_parallel(warm_up: bool) -> Array:
+func _run_parallel(warm_up: bool, perk_index: int = 0) -> Array:
 	var exe := OS.get_executable_path()
 	var project_dir := ProjectSettings.globalize_path("res://")
 	var pids: Array[int] = []
@@ -75,7 +78,7 @@ func _run_parallel(warm_up: bool) -> Array:
 		paths.append(path)
 		var args: PackedStringArray = [
 			"--headless", "--path", project_dir, "-s", "res://frost_camp/bot/run_bot.gd", "--",
-			"stage=" + GameData.stage, "seed=%d" % seed_value, "out=" + path,
+			"stage=" + GameData.stage, "seed=%d" % seed_value, "out=" + path, "perk=%d" % perk_index,
 		]
 		if not warm_up:
 			args.append("ignore_cold")
@@ -93,16 +96,18 @@ func _run_parallel(warm_up: bool) -> Array:
 
 
 ## 시드 하나로 엔딩(또는 시간 초과)까지 돌린다.
-func _run(seed_value: int, warm_up: bool) -> Dictionary:
+func _run(seed_value: int, warm_up: bool, perk_index: int = 0) -> Dictionary:
 	var sim := FrostSim.new(GameData.load_json(GameData.path("balance")), GameData.load_json(GameData.path("layout")), seed_value)
 	var bot := GreedyBot.new(sim)
 	bot.warm_up = warm_up
+	bot.perk_index = perk_index
 	# 습격 피해 기록: 부서진 횟수, 수리 횟수와 비용, 시설이 멈춰 있던 시간(시설 수 × 초)
 	var raid_stats := {"broken": 0, "repairs": 0, "repair_spent": 0, "down_time": 0.0}
 	sim.structure_broken.connect(func(_i: int) -> void: raid_stats.broken += 1)
 	sim.structure_repaired.connect(func(i: int) -> void:
 		raid_stats.repairs += 1
-		raid_stats.repair_spent += int(sim.structures[i].repair.costs[0]))
+		var rep := sim.structures[i].repair
+		raid_stats.repair_spent += maxi(roundi(float(rep.costs[0]) * rep.cost_mult), 1))
 	var samples: Array = []
 	var next_sample := 0.0
 	while bot.time < MAX_TIME and not sim.won and not bot.is_done():
