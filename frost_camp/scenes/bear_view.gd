@@ -8,7 +8,9 @@ const Juice := preload("res://frost_camp/scenes/juice.gd")
 const Graphics := preload("res://frost_camp/scenes/graphics.gd")
 const FUR_COLOR := Color(0.96, 0.93, 0.85)
 const RAIDER_FUR := Color(0.4, 0.38, 0.4)
+const FROST_FUR := Color(0.45, 0.78, 1.0)
 const RAIDER_SCALE := 1.2
+const FROST_SCALE := 1.35
 ## 곰 모델의 키(m)
 const HEIGHT := 1.45
 
@@ -34,18 +36,21 @@ func setup(frost_sim: FrostSim, sim_bear: RefCounted, is_raider: bool) -> void:
 	sim = frost_sim
 	bear = sim_bear
 	raider = is_raider
-	var fur_color := RAIDER_FUR if raider else FUR_COLOR
+	var is_frost: bool = raider and bear is RaidBear and (bear as RaidBear).kind == "frost_bear"
+	var fur_color := FROST_FUR if is_frost else (RAIDER_FUR if raider else FUR_COLOR)
 	_fur = Juice.make_burst(self, fur_color, 8, 0.14)
 	_fur.position.y = 0.9
-	add_model(_body, RAIDER_FUR if raider else Color.WHITE)
+	add_model(_body, FROST_FUR if is_frost else (RAIDER_FUR if raider else Color.WHITE))
 	add_to_group(Graphics.GROUP)
 	if raider:
-		_body.scale = Vector3.ONE * RAIDER_SCALE
+		_body.scale = Vector3.ONE * (FROST_SCALE if is_frost else RAIDER_SCALE)
+		if is_frost:
+			_add_frost_spikes(_body)
 		sim.raider_hit.connect(func(i: int, _agent: SimAgent) -> void:
-			if sim.raid.bears[i] == bear:
+			if i < sim.raid.bears.size() and sim.raid.bears[i] == bear:
 				_on_hit())
 		sim.raider_killed.connect(func(i: int, _agent: SimAgent) -> void:
-			if sim.raid.bears[i] == bear:
+			if i < sim.raid.bears.size() and sim.raid.bears[i] == bear:
 				_on_raider_killed())
 	else:
 		sim.bear_hit.connect(func(i: int, _agent: SimAgent) -> void:
@@ -54,6 +59,26 @@ func setup(frost_sim: FrostSim, sim_bear: RefCounted, is_raider: bool) -> void:
 	_body_scale = _body.scale
 	_last_hp = bear.hp
 	_sync(true)
+
+
+static func _add_frost_spikes(body: Node3D) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.55, 0.92, 1.0, 0.9)
+	mat.emission_enabled = true
+	mat.emission = Color(0.35, 0.82, 1.0)
+	mat.emission_energy_multiplier = 0.9
+	for offset: Vector3 in [Vector3(0.0, 1.25, 0.1), Vector3(-0.22, 1.18, 0.45), Vector3(0.22, 1.18, 0.45)]:
+		var spike := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.01
+		cm.bottom_radius = 0.1
+		cm.height = 0.48
+		cm.material = mat
+		spike.mesh = cm
+		spike.position = offset
+		spike.rotation.x = -0.25
+		spike.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.add_child(spike)
 
 
 func _process(_delta: float) -> void:
@@ -107,7 +132,8 @@ static func swing_legs(body: Node3D, swing: float) -> void:
 ## 그래픽 단계가 바뀌면 모델을 다시 붙인다(graphics.gd가 부른다).
 func refresh_models() -> void:
 	_body.get_node("Model").free()
-	add_model(_body, RAIDER_FUR if raider else Color.WHITE)
+	var is_frost: bool = raider and bear is RaidBear and (bear as RaidBear).kind == "frost_bear"
+	add_model(_body, FROST_FUR if is_frost else (RAIDER_FUR if raider else Color.WHITE))
 
 
 func _on_hit() -> void:

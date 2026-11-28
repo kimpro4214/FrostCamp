@@ -11,6 +11,11 @@ var _goal := Vector2.INF
 var _leaving := false
 ## 맞을 때 잠깐 덮는 붉은 색
 var _hit_overlay: StandardMaterial3D
+## 서리 곰에게 둔화되었을 때 덮는 푸른 색
+var _chill_overlay: StandardMaterial3D
+## 용병 체력바(체력이 깎였을 때만 표시)
+var _hp_bar: Node3D
+var _hp_fill: Node3D
 ## 용병끼리 비켜 가도록 길찾기 회피가 계산해 준 속도
 var _safe_velocity := Vector3.ZERO
 
@@ -38,6 +43,10 @@ func setup(frost_sim: FrostSim, worker_index: int) -> void:
 	_hit_overlay.albedo_color = Color(1.0, 0.2, 0.2, 0.6)
 	_hit_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_hit_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_chill_overlay = StandardMaterial3D.new()
+	_chill_overlay.albedo_color = Color(0.45, 0.85, 1.0, 0.45)
+	_chill_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_chill_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sim.worker_hit.connect(_on_worker_hit)
 	if worker.dead or worker.retired:
 		# 이어하기: 이미 쓰러지거나 물러난 일꾼은 연출 없이 숨긴다.
@@ -59,6 +68,7 @@ func setup(frost_sim: FrostSim, worker_index: int) -> void:
 		_agent.velocity_computed.connect(func(safe: Vector3) -> void: _safe_velocity = safe)
 		_model.set_tool(_model.GUN)
 		_model.set_holding(true)
+		_build_hp_bar()
 		sim.boss_raid.shot.connect(func(from: Vector2, _to: Vector2, weapon: String) -> void:
 			if weapon == "merc" and from.distance_to(sim.workers[index].pos) < 0.05:
 				_on_hit(sim.workers[index], _to))
@@ -77,6 +87,7 @@ func _physics_process(_delta: float) -> void:
 		_fall()
 	elif worker.retired and not _leaving:
 		_leave()
+	_update_hp_bar(worker)
 	if worker.role == "merc" and sim.boss_raid.active and not worker.retired:
 		# 레이드 영역에는 길찾기 메시가 없으니 sim이 정한 자리로 바로 옮긴다.
 		var step := Vector3(worker.pos.x, 0.0, worker.pos.y) - position
@@ -108,6 +119,7 @@ func _physics_process(_delta: float) -> void:
 	worker.pos = Vector2(position.x, position.z)
 	_model.set_moving(velocity.length() > 0.1)
 	_model.set_frozen(worker.warmth <= 0.0)
+	_sync_chill(worker)
 
 
 ## 내가 친 것이면 휘두르고 나무를 바라본다.
@@ -145,6 +157,8 @@ func _on_worker_hit(hit_index: int) -> void:
 ## 쓰러진 일꾼: 옆으로 넘어지고 잠시 뒤 땅속으로 사라진다.
 func _fall() -> void:
 	_leaving = true
+	if _hp_bar:
+		_hp_bar.visible = false
 	velocity = Vector3.ZERO
 	var tween := create_tween()
 	tween.tween_property(_pivot, "rotation:z", PI / 2.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -153,6 +167,54 @@ func _fall() -> void:
 	tween.tween_callback(func() -> void:
 		visible = false
 		set_physics_process(false))
+
+
+func _build_hp_bar() -> void:
+	_hp_bar = Node3D.new()
+	_hp_bar.position = Vector3(0.0, 2.05, 0.0)
+	_hp_bar.visible = false
+	add_child(_hp_bar)
+	var back := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.95, 0.12, 0.06)
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.12, 0.14, 0.2)
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.material = bmat
+	back.mesh = bm
+	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hp_bar.add_child(back)
+	_hp_fill = MeshInstance3D.new()
+	var fm := BoxMesh.new()
+	fm.size = Vector3(0.9, 0.1, 0.08)
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = Color(0.35, 0.92, 0.45)
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.material = fmat
+	_hp_fill.mesh = fm
+	_hp_fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hp_bar.add_child(_hp_fill)
+
+
+func _update_hp_bar(worker: Worker) -> void:
+	if _hp_bar == null:
+		return
+	var show := not worker.dead and not worker.retired and worker.hp < worker.max_hp
+	_hp_bar.visible = show
+	if show:
+		var ratio := clampf(worker.hp / maxf(worker.max_hp, 1.0), 0.001, 1.0)
+		_hp_fill.scale.x = ratio
+		_hp_fill.position.x = -0.45 * (1.0 - ratio)
+
+
+func _sync_chill(worker: Worker) -> void:
+	if worker.dead or worker.retired:
+		return
+	var chilled := worker.chill_left > 0.0
+	for mesh in _model.find_children("*", "MeshInstance3D", true, false):
+		if mesh.material_overlay == _hit_overlay:
+			continue
+		mesh.material_overlay = _chill_overlay if chilled else null
 
 
 ## 컨베이어로 바뀌어 물러난 운반꾼: 손을 흔들 듯 한 번 휘두르고 스폰 쪽으로 걸어가며 작아져 사라진다.

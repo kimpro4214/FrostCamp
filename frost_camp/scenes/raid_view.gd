@@ -38,6 +38,14 @@ var _camera: Camera3D
 var _boss: Node3D
 var _boss_body: Node3D
 var _boss_fill: Node3D
+var _boss_shield: MeshInstance3D
+var _stagger_ring: Node3D
+var _charge_telegraph: MeshInstance3D
+var _shockwave_ring: Node3D
+var _shockwave_mat: StandardMaterial3D
+var _pillars: Array[Node3D] = []
+var _crystals := {}
+var _crystal_beams := {}
 var _minions := {}
 var _slams := {}
 var _portal_fill: MeshInstance3D
@@ -67,6 +75,7 @@ func setup(main: Node3D, frost_sim: FrostSim) -> void:
 	_boss.get_node("HpBar").position.y = 2.1 * BOSS_SCALE * 0.75
 	_boss.get_node("HpBar").scale = Vector3(2.5, 1.5, 1.0)
 	_add_crown(_boss_body)
+	_build_boss_fx()
 	_boss.visible = false
 	_build_aim()
 	var layer := CanvasLayer.new()
@@ -84,8 +93,21 @@ func setup(main: Node3D, frost_sim: FrostSim) -> void:
 	raid.slammed.connect(_on_slammed)
 	raid.minion_spawned.connect(_on_minion_spawned)
 	raid.minion_killed.connect(_on_minion_killed)
+	raid.charge_warned.connect(_on_charge_warned)
+	raid.boss_state_changed.connect(_on_boss_state_changed)
+	raid.shockwave_warned.connect(_on_shockwave_warned)
+	raid.shockwave_hit.connect(_on_shockwave_hit)
+	raid.pillar_changed.connect(_on_pillar_changed)
+	raid.phase_changed.connect(_on_phase_changed)
+	raid.shield_changed.connect(_on_shield_changed)
+	raid.shield_broken.connect(_on_shield_broken)
+	raid.boss_staggered.connect(_on_boss_staggered)
+	raid.crystal_spawned.connect(_on_crystal_spawned)
+	raid.crystal_killed.connect(_on_crystal_killed)
 	raid.boss_hit.connect(func(damage: int) -> void:
-		Juice.float_text(self, _boss.global_position + Vector3(0.0, 4.5, 0.0), "-%d" % damage, Color(1.0, 0.5, 0.4), 72))
+		var color := Color(0.55, 0.92, 1.0) if raid.boss.get("shield", 0) > 0 else (Color(1.0, 0.88, 0.25) if raid.boss.get("state", "") == "staggered" else Color(1.0, 0.5, 0.4))
+		var size := 88 if raid.boss.get("state", "") == "staggered" else 72
+		Juice.float_text(self, _boss.global_position + Vector3(0.0, 4.5, 0.0), "-%d" % damage, color, size))
 	raid.agent_hit.connect(func(_pos: Vector2) -> void: _camera.add_trauma(0.25))
 
 
@@ -93,7 +115,7 @@ func _process(delta: float) -> void:
 	if _portal_fill == null:
 		return
 	var ready := raid.can_start()
-	var part_hint := " (빙하 코어)" if sim.missing_boss_part() != "" else ""
+	var part_hint := " (빙하 코어)" if sim.needs_boss_kill() else ""
 	_portal_fill.scale = Vector3.ONE * maxf(raid.portal_progress(), 0.001)
 	if ready or raid.active:
 		_portal_label.text = "빙하 동굴\n곰왕 레이드" + part_hint
@@ -121,6 +143,27 @@ func _process(delta: float) -> void:
 	_sync_bear(_boss, _boss_body, raid.boss.pos, delta)
 	_boss_fill.scale.x = maxf(float(raid.boss.hp) / raid.boss.max_hp, 0.001)
 	_boss_fill.position.x = -0.6 * (1.0 - _boss_fill.scale.x)
+	_boss_shield.visible = raid.boss.get("shield", 0) > 0
+	if _boss_shield.visible:
+		_boss_shield.rotation.y += delta * 1.2
+	_stagger_ring.visible = raid.boss.get("state", "") == "staggered"
+	if _stagger_ring.visible:
+		_stagger_ring.rotation.y += delta * 5.5
+	if raid.shockwave.get("active", false):
+		var sw: Dictionary = raid.shockwave
+		var t := 1.0 - float(sw.left) / maxf(float(sw.duration), 0.01)
+		_shockwave_ring.visible = true
+		_shockwave_ring.position = Vector3(sw.pos.x, 0.07, sw.pos.y)
+		_shockwave_mat.albedo_color = Color(0.35 + t * 0.65, 0.78 - t * 0.55, 1.0 - t * 0.75, 0.28 + t * 0.38)
+	else:
+		_shockwave_ring.visible = false
+	for i in _crystals:
+		var c: Dictionary = raid.crystals[i] if i < raid.crystals.size() else {}
+		if c.is_empty() or not c.alive:
+			continue
+		_crystals[i].rotation.y += delta * 2.4
+		if _crystal_beams.has(i):
+			_sync_beam(_crystal_beams[i], Vector3(c.pos.x, 1.1, c.pos.y), _boss.position + Vector3(0.0, 2.0, 0.0))
 	for i in _minions:
 		var m: Dictionary = raid.minions[i] if i < raid.minions.size() else {}
 		if m.is_empty():
@@ -203,11 +246,29 @@ func _on_started() -> void:
 	_teleport()
 	_boss.visible = true
 	_boss.position = Vector3(raid.boss.pos.x, 0.0, raid.boss.pos.y)
+	_boss_shield.visible = false
+	_stagger_ring.visible = false
+	_charge_telegraph.visible = false
+	_shockwave_ring.visible = false
+	_rebuild_pillars()
 	Juice.pop(_boss, Vector3(0.3, 1.6, 0.3), 0.5)  # 몸통은 크기를 바꿔 두었으니 뿌리를 튕긴다
 
 
 func _on_ended(won: bool, reward: int) -> void:
 	_boss.visible = false
+	_boss_shield.visible = false
+	_stagger_ring.visible = false
+	_charge_telegraph.visible = false
+	_shockwave_ring.visible = false
+	for p in _pillars:
+		p.queue_free()
+	_pillars.clear()
+	for i in _crystals:
+		_crystals[i].queue_free()
+	_crystals.clear()
+	for i in _crystal_beams:
+		_crystal_beams[i].queue_free()
+	_crystal_beams.clear()
 	for i in _minions:
 		_minions[i].queue_free()
 	_minions.clear()
@@ -217,12 +278,229 @@ func _on_ended(won: bool, reward: int) -> void:
 	_teleport()
 	var hud := _main.get_node("HUD")
 	if won:
-		if sim.missing_boss_part() != "":
-			hud.show_toast("곰왕 처치! 빙하 코어 획득 · +$%d, 보석 +%d" % [reward, int(raid.config.gems)])
+		if sim.needs_boss_kill():
+			hud.show_toast("빙하 코어 획득! 항구의 배에 장착하자 · +$%d, 보석 +%d" % [reward, int(raid.config.gems)])
 		else:
 			hud.show_toast("곰왕 처치! +$%d, 보석 +%d" % [reward, int(raid.config.gems)])
 	else:
 		hud.show_toast("후퇴... 다시 도전하자")
+
+
+func _build_boss_fx() -> void:
+	# 얼음 방어막 반투명 구체
+	_boss_shield = MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 2.6
+	sm.height = 5.2
+	var smat := _material(Color(0.45, 0.88, 1.0, 0.35), true)
+	smat.emission_enabled = true
+	smat.emission = Color(0.35, 0.85, 1.0)
+	smat.emission_energy_multiplier = 0.8
+	sm.material = smat
+	_boss_shield.mesh = sm
+	_boss_shield.position.y = 2.1
+	_boss_shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_boss_shield.visible = false
+	_boss.add_child(_boss_shield)
+	# 그로기 회전 별 고리
+	_stagger_ring = Node3D.new()
+	_stagger_ring.position.y = 4.6
+	_stagger_ring.visible = false
+	var star_mat := _material(Color(1.0, 0.88, 0.25), false)
+	star_mat.emission_enabled = true
+	star_mat.emission = Color(1.0, 0.8, 0.2)
+	for k in 4:
+		var star := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.38, 0.38, 0.38)
+		bm.material = star_mat
+		star.mesh = bm
+		var a := TAU * k / 4.0
+		star.position = Vector3(cos(a) * 1.1, 0.0, sin(a) * 1.1)
+		star.rotation = Vector3(0.6, a, 0.6)
+		star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_stagger_ring.add_child(star)
+	_boss.add_child(_stagger_ring)
+	# 돌진 예고 붉은 직선 장판
+	_charge_telegraph = MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(1.0, 0.05, 1.0)
+	var cmat := _material(Color(1.0, 0.22, 0.18, 0.5), true)
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cm.material = cmat
+	_charge_telegraph.mesh = cm
+	_charge_telegraph.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_charge_telegraph.visible = false
+	add_child(_charge_telegraph)
+	# 빙결 충격파 도넛 링(세그먼트 원)
+	_shockwave_ring = Node3D.new()
+	_shockwave_ring.visible = false
+	_shockwave_mat = _material(Color(0.35, 0.78, 1.0, 0.4), true)
+	_shockwave_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var inner := float(raid.config.get("shockwave_inner", 2.8))
+	var outer := float(raid.config.get("shockwave_outer", 6.5))
+	var mid_r := (inner + outer) * 0.5
+	var thickness := maxf(outer - inner, 0.5)
+	var segs := 28
+	var seg_len := TAU * mid_r / segs * 1.08
+	var seg_mesh := BoxMesh.new()
+	seg_mesh.size = Vector3(seg_len, 0.05, thickness)
+	seg_mesh.material = _shockwave_mat
+	for k in segs:
+		var seg := MeshInstance3D.new()
+		seg.mesh = seg_mesh
+		var a := TAU * k / segs
+		seg.position = Vector3(cos(a) * mid_r, 0.0, sin(a) * mid_r)
+		seg.rotation.y = -a + PI / 2.0
+		seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_shockwave_ring.add_child(seg)
+	add_child(_shockwave_ring)
+
+
+func _rebuild_pillars() -> void:
+	for p in _pillars:
+		p.queue_free()
+	_pillars.clear()
+	var mat := _material(Color(0.58, 0.88, 1.0, 0.92), true)
+	mat.emission_enabled = true
+	mat.emission = Color(0.25, 0.6, 0.85)
+	mat.emission_energy_multiplier = 0.5
+	for i in raid.pillars.size():
+		var p: Dictionary = raid.pillars[i]
+		var pillar := MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.size = Vector3(1.5, 3.2, 1.5)
+		pm.material = mat
+		pillar.mesh = pm
+		pillar.position = Vector3(p.pos.x, 1.6, p.pos.y)
+		pillar.visible = p.alive
+		add_child(pillar)
+		_pillars.append(pillar)
+
+
+func _on_pillar_changed(index: int, alive: bool) -> void:
+	if index < 0 or index >= _pillars.size():
+		return
+	var pillar := _pillars[index]
+	pillar.visible = alive
+	if alive:
+		Juice.pop(pillar, Vector3(0.4, 1.5, 0.4), 0.35)
+	else:
+		var burst := Juice.make_burst(self, Color(0.65, 0.92, 1.0), 26, 0.28)
+		burst.global_position = pillar.global_position
+		burst.restart()
+		_camera.add_trauma(0.55)
+
+
+func _on_charge_warned(from: Vector2, to: Vector2) -> void:
+	var length := maxf(from.distance_to(to), 1.0)
+	var mid := (from + to) * 0.5
+	var width := float(raid.config.get("charge_width", 2.4))
+	_charge_telegraph.position = Vector3(mid.x, 0.06, mid.y)
+	_charge_telegraph.scale = Vector3(width, 1.0, length)
+	var dir := to - from
+	_charge_telegraph.rotation.y = atan2(-dir.x, -dir.y)
+	_charge_telegraph.visible = true
+
+
+func _on_boss_state_changed(state: String) -> void:
+	if state != "charge_warn" and state != "charge":
+		_charge_telegraph.visible = false
+	if state == "charge":
+		_camera.add_trauma(0.2)
+
+
+func _on_shockwave_warned(pos: Vector2) -> void:
+	_shockwave_ring.position = Vector3(pos.x, 0.07, pos.y)
+	_shockwave_ring.visible = true
+
+
+func _on_shockwave_hit(pos: Vector2) -> void:
+	_shockwave_ring.visible = false
+	var burst := Juice.make_burst(self, Color(0.6, 0.92, 1.0), 28, 0.28)
+	burst.global_position = Vector3(pos.x, 0.5, pos.y)
+	burst.restart()
+	_camera.add_trauma(0.4)
+
+
+func _on_phase_changed(_phase: int) -> void:
+	_camera.add_trauma(0.6)
+	Juice.pop(_boss, Vector3(1.3, 1.25, 1.3), 0.4)
+	Juice.float_text(self, _boss.global_position + Vector3(0.0, 5.2, 0.0), "2페이즈! 빙하 분노!", Color(0.6, 0.92, 1.0), 86)
+
+
+func _on_shield_changed(hp: int, _max_hp: int) -> void:
+	_boss_shield.visible = hp > 0
+	if hp > 0:
+		Juice.pop(_boss_shield, Vector3(1.15, 1.15, 1.15), 0.2)
+
+
+func _on_shield_broken() -> void:
+	_boss_shield.visible = false
+	var burst := Juice.make_burst(self, Color(0.55, 0.95, 1.0), 26, 0.25)
+	burst.global_position = _boss.global_position + Vector3(0.0, 2.2, 0.0)
+	burst.restart()
+	_camera.add_trauma(0.45)
+	Juice.float_text(self, _boss.global_position + Vector3(0.0, 5.0, 0.0), "방어막 파괴!", Color(0.6, 0.95, 1.0), 84)
+
+
+func _on_boss_staggered(_duration: float) -> void:
+	Juice.pop(_boss, Vector3(1.25, 0.75, 1.25), 0.25)
+	Juice.float_text(self, _boss.global_position + Vector3(0.0, 5.0, 0.0), "그로기! 피해 2배!", Color(1.0, 0.88, 0.25), 88)
+
+
+func _on_crystal_spawned(index: int) -> void:
+	var c: Dictionary = raid.crystals[index]
+	var mesh_node := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.65
+	sm.height = 1.6
+	sm.radial_segments = 6
+	sm.rings = 2
+	var mat := _material(Color(0.55, 0.95, 0.85), false)
+	mat.emission_enabled = true
+	mat.emission = Color(0.35, 0.95, 0.75)
+	mat.emission_energy_multiplier = 1.2
+	sm.material = mat
+	mesh_node.mesh = sm
+	mesh_node.position = Vector3(c.pos.x, 0.9, c.pos.y)
+	add_child(mesh_node)
+	Juice.pop(mesh_node, Vector3(0.3, 1.6, 0.3), 0.35)
+	_crystals[index] = mesh_node
+	var beam := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.08
+	bm.bottom_radius = 0.08
+	bm.height = 1.0
+	var bmat := _material(Color(0.45, 1.0, 0.8, 0.55), true)
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.material = bmat
+	beam.mesh = bm
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(beam)
+	_crystal_beams[index] = beam
+
+
+func _on_crystal_killed(index: int) -> void:
+	if _crystals.has(index):
+		var node: Node3D = _crystals[index]
+		_crystals.erase(index)
+		var burst := Juice.make_burst(self, Color(0.45, 1.0, 0.82), 18, 0.22)
+		burst.global_position = node.global_position
+		burst.restart()
+		node.queue_free()
+	if _crystal_beams.has(index):
+		_crystal_beams[index].queue_free()
+		_crystal_beams.erase(index)
+
+
+static func _sync_beam(beam: MeshInstance3D, a: Vector3, b: Vector3) -> void:
+	var dist := a.distance_to(b)
+	if dist < 0.05:
+		return
+	beam.look_at_from_position((a + b) * 0.5, b, Vector3.UP)
+	beam.rotate_object_local(Vector3.RIGHT, -PI / 2.0)
+	beam.scale = Vector3(1.0, dist, 1.0)
 
 
 ## 흰 섬광 속에서 플레이어 몸을 sim이 정한 자리로 옮기고 카메라를 붙인다.

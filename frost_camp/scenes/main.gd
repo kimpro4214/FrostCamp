@@ -26,6 +26,7 @@ const PartCutscene := preload("res://frost_camp/scenes/part_cutscene.gd")
 const RaidView := preload("res://frost_camp/scenes/raid_view.gd")
 const Ending := preload("res://frost_camp/scenes/ending.gd")
 const ConveyorView := preload("res://frost_camp/scenes/conveyor_view.gd")
+const PenguinView := preload("res://frost_camp/scenes/penguin_view.gd")
 ## 습격 방향 화살표가 플레이어에서 떨어진 거리, 이보다 가까운 곰은 가리키지 않는다
 const ARROW_RADIUS := 2.4
 const ARROW_HIDE_DIST := 8.0
@@ -270,6 +271,19 @@ func _connect_sounds() -> void:
 	sim.premium_found.connect(func(_item: String, _pos: Vector2) -> void: _sfx.play("win"))
 	sim.raid_warning.connect(func(_wave: int, _pos: Vector2) -> void: _sfx.play("raid"))
 	sim.raid_cleared.connect(func(_wave: int) -> void: _sfx.play("hire"))
+	sim.frost_bolt_fired.connect(_on_frost_bolt_fired)
+	sim.loot_stolen.connect(func(i: int, amount: int) -> void:
+		if i < sim.raid.bears.size():
+			var p := sim.raid.bears[i].pos
+			Juice.float_text(self, Vector3(p.x, 1.8, p.y), "-$%d" % amount, Color(1.0, 0.45, 0.3), 60)
+		_sfx.play("break", -4.0))
+	sim.loot_escaped.connect(func(amount: int) -> void:
+		_hud.show_toast("도둑 펭귄이 $%d를 훔쳐 달아났다!" % amount))
+	sim.loot_recovered.connect(func(i: int, amount: int) -> void:
+		if i >= 0 and i < sim.raid.bears.size():
+			var p := sim.raid.bears[i].pos
+			Juice.float_text(self, Vector3(p.x, 1.8, p.y), "+$%d 회수!" % amount, Color(1.0, 0.88, 0.3), 64)
+		_sfx.play("coins"))
 
 
 ## 돈이 줄면(구매 존에 넣는 중) 틱, 등 뒤 스택이 늘면 집는 소리, 줄면 내려놓는 소리, 걸으면 발소리.
@@ -312,13 +326,50 @@ func _place_decor(entries: Array) -> void:
 		body.add_child(shape)
 
 
-## 웨이브가 오면 습격 곰마다 겉모습을 붙인다. 겉모습은 곰이 쓰러지면 스스로 사라진다.
+## 웨이브가 오면 습격 적마다 겉모습을 붙인다(도둑 펭귄은 PenguinView, 곰·서리 곰은 BearScene).
 func _on_raid_started(_wave: int) -> void:
 	for raider in sim.raid.bears:
-		var view := BearScene.instantiate()
-		$Bears.add_child(view)
-		view.setup(sim, raider, true)
+		var view: Node3D
+		if raider.kind == "penguin":
+			view = PenguinView.new()
+			$Bears.add_child(view)
+			view.setup(sim, raider)
+		else:
+			view = BearScene.instantiate()
+			$Bears.add_child(view)
+			view.setup(sim, raider, true)
 		Juice.pop(view, Vector3(0.3, 1.6, 0.3), 0.35)
+
+
+## 서리 투척 곰이 용병·포탑에 던지는 얼음 덩어리 투사체 연출.
+func _on_frost_bolt_fired(raider_index: int, target_pos: Vector2) -> void:
+	if raider_index < 0 or raider_index >= sim.raid.bears.size():
+		return
+	var from_v2 := sim.raid.bears[raider_index].pos
+	var from := Vector3(from_v2.x, 1.4, from_v2.y)
+	var to := Vector3(target_pos.x, 1.1, target_pos.y)
+	var bolt := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.24
+	sm.height = 0.48
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.55, 0.9, 1.0)
+	mat.emission_enabled = true
+	mat.emission = Color(0.35, 0.85, 1.0)
+	sm.material = mat
+	bolt.mesh = sm
+	bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(bolt)
+	bolt.global_position = from
+	var tween := bolt.create_tween()
+	tween.tween_method(func(t: float) -> void:
+		bolt.global_position = from.lerp(to, t) + Vector3(0.0, sin(t * PI) * 1.1, 0.0), 0.0, 1.0, 0.28)
+	tween.tween_callback(func() -> void:
+		var burst := Juice.make_burst(self, Color(0.55, 0.92, 1.0), 10, 0.16)
+		burst.global_position = to
+		burst.restart()
+		bolt.queue_free())
+	_sfx.play_at("shoot", from_v2, -3.0)
 
 
 ## 땅에 눕힌 삼각형. 빨간 것은 경고 중에는 곰이 나올 곳을, 습격 중에는 가장 가까운 곰을 가리킨다.
@@ -355,7 +406,13 @@ func _update_arrow() -> void:
 	if _raid_arrow.visible:
 		_point_arrow(_raid_arrow, target - here)
 	var goal := sim.next_goal()
-	var goal_pos := goal.pos if goal != null else (sim.boss_raid.portal_pos if sim.missing_boss_part() != "" and sim.boss_raid.is_available() else Vector2.INF)
+	var goal_pos := Vector2.INF
+	if sim.can_install_core():
+		goal_pos = sim.core_install_pos
+	elif goal != null:
+		goal_pos = goal.pos
+	elif sim.needs_boss_kill() and sim.boss_raid.is_available():
+		goal_pos = sim.boss_raid.portal_pos
 	_goal_arrow.visible = started and goal_pos != Vector2.INF and not _raid_arrow.visible and not sim.boss_raid.active \
 		and not sim.won and here.distance_to(goal_pos) > GOAL_HIDE_DIST
 	if _goal_arrow.visible:
@@ -484,8 +541,17 @@ func _play_part_cutscene(part: String) -> void:
 
 
 ## 탈출 컷신을 틀고, 끝나면 컷신이 결과 화면을 띄운다.
+## 마지막 부품이 빙하 코어면 배로 코어가 날아가 꽂히는 짧은 연출 뒤 엔딩으로 자연스럽게 이어진다.
 func _on_game_won() -> void:
 	SaveGame.delete()
+	var boss_part: String = str(sim.balance.get("boss", {}).get("ship_part", ""))
+	if boss_part != "" and sim.last_unlocked_part == boss_part and sim.core_install_pos != Vector2.ZERO:
+		_player.set_physics_process(false)
+		_hud.visible = false
+		_sfx.play("win")
+		await $Ship.play_core_fly_in(_player.global_position + Vector3(0.0, 2.0, 0.0))
+		_camera.add_trauma(0.4)
+		_sfx.play("break", 4.0)
 	var ending := Ending.new()
 	add_child(ending)
 	ending.play(self, sim)

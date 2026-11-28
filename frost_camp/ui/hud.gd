@@ -40,9 +40,14 @@ var _clear_left := 0.0
 var _raid_ui: Control
 var _goal_chip: PanelContainer
 var _goal_label: Label
+var _core_chip: PanelContainer
+var _core_label: Label
 ## 구매 존 id → 화면 이름(text.json)
 var _zone_names := {}
+var _boss_title: Label
 var _boss_bar: ProgressBar
+var _boss_shield_bar: ProgressBar
+var _boss_hint: Label
 var _merc_label: Label
 var _weapon_buttons := {}
 var _timer_label: Label
@@ -70,7 +75,10 @@ func setup(frost_sim: FrostSim) -> void:
 		_punch(_raid_panel))
 	sim.blizzard_warning.connect(func() -> void: _show_toast("눈보라가 몰려온다! 모닥불 곁으로"))
 	sim.blizzard_ended.connect(func() -> void: _show_toast("눈보라가 그쳤다"))
-	sim.premium_found.connect(func(item: String, _pos: Vector2) -> void: _show_toast(PREMIUM_TEXT.get(item, item)))
+	sim.premium_found.connect(func(item: String, _pos: Vector2) -> void:
+		var label := "황금 연어!" if item == "gold_salmon" else ("보석!" if item == "gem" else item)
+		var price := int(sim.balance.items.get(item, {}).get("price", 0))
+		_show_toast("%s +$%d" % [label, price] if price > 0 else label))
 
 
 func _process(delta: float) -> void:
@@ -133,6 +141,11 @@ func _build_chips() -> void:
 	_goal_chip = _chip(target, [_goal_label])
 	_goal_chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	column.add_child(_goal_chip)
+	_core_label = UiStyle.label("빙하 코어 보유 중", 22, Color(0.55, 0.94, 1.0))
+	_core_chip = _chip(HudIcon.new("snow"), [_core_label])
+	_core_chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_core_chip.visible = false
+	column.add_child(_core_chip)
 	_fire_label = UiStyle.label("", 26, Color(1.0, 0.6, 0.3))
 	_fire_label.visible = false
 	column.add_child(_fire_label)
@@ -252,10 +265,19 @@ func _update_raid(delta: float) -> void:
 	_raid_icon.visible = raid.state == Raid.State.WARNING or raid.state == Raid.State.ATTACKING
 	match raid.state:
 		Raid.State.WARNING:
-			_raid_label.text = ("기지에 북극곰이 몰려온다! %d" if away else "북극곰이 몰려온다! %d") % ceili(raid.time_left)
+			var warn_text := "북극곰이 몰려온다!"
+			match raid.wave_theme:
+				"penguin":
+					warn_text = "도둑 펭귄 떼가 몰려온다!"
+				"frost":
+					warn_text = "서리 곰 무리가 몰려온다!"
+				"mixed":
+					warn_text = "양쪽에서 습격이 몰려온다!"
+			_raid_label.text = (("기지에 " + warn_text) if away else warn_text) + " %d" % ceili(raid.time_left)
 			_raid_label.modulate = WARNING_COLOR
 		Raid.State.ATTACKING:
-			_raid_label.text = ("기지 습격 %d웨이브, 남은 곰 %d" if away else "습격 %d웨이브, 남은 곰 %d") % [raid.wave, raid.alive_count()]
+			var unit := "펭귄" if raid.wave_theme == "penguin" else ("적" if raid.wave_theme == "mixed" else "곰")
+			_raid_label.text = ("기지 습격 %d웨이브, 남은 %s %d" if away else "습격 %d웨이브, 남은 %s %d") % [raid.wave, unit, raid.alive_count()]
 			_raid_label.modulate = WARNING_COLOR
 		Raid.State.WAITING:
 			if _clear_left > 0.0:
@@ -268,10 +290,18 @@ func _update_raid(delta: float) -> void:
 			_raid_panel.visible = false
 
 
-## 다음 목표(sim.next_goal) 한 줄: "다음 목표: 모닥불 2단계 $320". 모든 존을 샀는데 보스 부품이 남았으면 보스 처치를 안내한다.
+## 다음 목표(sim.next_goal) 한 줄: "다음 목표: 모닥불 2단계 $320".
+## 빙하 코어를 들고 항구가 열려 있으면 배 장착을 먼저 안내한다.
 func _update_goal() -> void:
+	_core_chip.visible = sim.core_carried and not sim.boss_raid.active and not sim.won
+	if _core_chip.visible:
+		_core_label.text = "빙하 코어 보유 중 — 배에 장착하자" if sim.can_install_core() else "빙하 코어 보유 중 — 항구를 열자"
+	if sim.can_install_core() and not sim.boss_raid.active and not sim.won:
+		_goal_chip.visible = true
+		_goal_label.text = "다음 목표: 배에 빙하 코어 장착"
+		return
 	var goal := sim.next_goal()
-	var boss_part := sim.missing_boss_part() if goal == null else ""
+	var boss_part := sim.missing_boss_part() if goal == null and sim.needs_boss_kill() else ""
 	_goal_chip.visible = (goal != null or boss_part != "") and not sim.boss_raid.active and not sim.won
 	if not _goal_chip.visible:
 		return
@@ -297,16 +327,26 @@ func _build_raid_ui() -> void:
 	top.offset_top = 82.0
 	top.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_raid_ui.add_child(top)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	top.add_child(col)
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
-	top.add_child(box)
-	var title := UiStyle.label("빙하 곰왕", 26, Color(0.7, 0.88, 1.0))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
+	col.add_child(box)
+	_boss_title = UiStyle.label("빙하 곰왕", 26, Color(0.7, 0.88, 1.0))
+	_boss_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_boss_title)
+	var bars := VBoxContainer.new()
+	bars.add_theme_constant_override("separation", 4)
+	bars.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	box.add_child(bars)
 	_boss_bar = _bar(Color(0.55, 0.75, 1.0))
 	_boss_bar.custom_minimum_size = Vector2(320, 20)
-	_boss_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	box.add_child(_boss_bar)
+	bars.add_child(_boss_bar)
+	_boss_shield_bar = _bar(Color(0.45, 0.95, 1.0))
+	_boss_shield_bar.custom_minimum_size = Vector2(320, 10)
+	_boss_shield_bar.visible = false
+	bars.add_child(_boss_shield_bar)
 	_merc_label = UiStyle.label("", 20)
 	_merc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_merc_label)
@@ -326,15 +366,13 @@ func _build_raid_ui() -> void:
 		button.pressed.connect(func() -> void: sim.boss_raid.select_weapon(weapon))
 		bottom.add_child(button)
 		_weapon_buttons[weapon] = button
-	var hint := UiStyle.label(
-		"화면을 톡 치면 그쪽으로 쏜다. 빨간 원을 피하자!" if UiStyle.is_touch()
-		else "이동은 WASD, 조준 표시를 클릭하면 쏜다. 빨간 원을 피하자!", 22, Color(0.85, 0.9, 1.0))
-	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	hint.offset_top = -132.0
-	hint.offset_bottom = -102.0
-	hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_raid_ui.add_child(hint)
+	_boss_hint = UiStyle.label("", 22, Color(0.85, 0.9, 1.0))
+	_boss_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_boss_hint.offset_top = -132.0
+	_boss_hint.offset_bottom = -102.0
+	_boss_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_boss_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_raid_ui.add_child(_boss_hint)
 
 
 func _update_boss_raid() -> void:
@@ -342,8 +380,34 @@ func _update_boss_raid() -> void:
 	_raid_ui.visible = raid.active
 	if not raid.active:
 		return
+	var phase: int = raid.boss.get("phase", 1)
+	_boss_title.text = "빙하 곰왕 2페이즈" if phase >= 2 else "빙하 곰왕"
 	_boss_bar.value = float(raid.boss.hp) / raid.boss.max_hp * 100.0
+	var shield: int = raid.boss.get("shield", 0)
+	var max_shield: int = raid.boss.get("max_shield", 0)
+	_boss_shield_bar.visible = shield > 0 and max_shield > 0
+	if _boss_shield_bar.visible:
+		_boss_shield_bar.value = float(shield) / max_shield * 100.0
 	_merc_label.text = "용병 %d" % raid.mercs().size()
+	var state: String = raid.boss.get("state", "chase")
+	if state == "staggered":
+		_boss_hint.text = "그로기! 지금 산탄·대포로 폭딜! (피해 2배)"
+		_boss_hint.modulate = Color(1.0, 0.9, 0.35)
+	elif state == "charge_warn" or state == "charge":
+		_boss_hint.text = "돌진 예고! 얼음 기둥 뒤로 유인해 부딪히게 하자!"
+		_boss_hint.modulate = WARNING_COLOR
+	elif state == "shockwave_warn":
+		_boss_hint.text = "빙결 충격파! 링 안쪽이나 바깥으로 피하자!"
+		_boss_hint.modulate = Color(0.6, 0.92, 1.0)
+	elif shield > 0:
+		_boss_hint.text = "얼음 방어막! 얼음 대포(3)로 빠르게 깨뜨리자!"
+		_boss_hint.modulate = Color(0.55, 0.95, 1.0)
+	elif raid._alive_crystals() > 0:
+		_boss_hint.text = "재생 수정이 보스를 회복시킨다! 먼저 부수자!"
+		_boss_hint.modulate = Color(0.55, 1.0, 0.8)
+	else:
+		_boss_hint.text = "화면을 톡 치면 사격! 돌진을 기둥으로 유도하자" if UiStyle.is_touch() else "WASD 이동 · 클릭 사격 · 돌진을 얼음 기둥으로 유도하자"
+		_boss_hint.modulate = Color(0.85, 0.9, 1.0)
 	for weapon in _weapon_buttons:
 		var button: Button = _weapon_buttons[weapon]
 		var owned := raid.has_weapon(weapon)

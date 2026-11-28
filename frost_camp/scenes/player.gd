@@ -25,6 +25,9 @@ var sim: FrostSim
 var joystick: Node
 ## 남은 총 들기 시간. 곰과 싸우거나 작살총을 쏘면 다시 찬다.
 var _gun_left := 0.0
+## 빙하 코어 보유 시 플레이어 뒤에 떠다니는 푸른 수정 모델
+var _core_orb: Node3D
+var _core_spin := 0.0
 
 @onready var _pivot: Node3D = $Pivot
 @onready var _model: Node3D = $Pivot/Model
@@ -38,6 +41,7 @@ func setup(frost_sim: FrostSim, virtual_joystick: Node) -> void:
 	_model.setup(_coat_model())
 	add_to_group(Graphics.GROUP)
 	_wear_backpack()
+	_build_core_orb()
 	sim.zone_purchased.connect(func(id: String, _level: int) -> void:
 		if id == "coat":
 			_model.set_body(_coat_model())
@@ -90,6 +94,46 @@ func _physics_process(delta: float) -> void:
 		tool = PICKAXE if sim.trees[near].item == "crystal" else AXE_MODELS[mini(sim.find_zone("axe").level, AXE_MODELS.size() - 1)]
 	_model.set_tool(tool)
 	_model.set_holding(_gun_left > 0.0)
+	if _core_orb:
+		_core_orb.visible = sim.core_carried and not sim.won
+		if _core_orb.visible:
+			_core_spin += delta
+			_core_orb.position.y = 2.05 + sin(_core_spin * 3.5) * 0.12
+			_core_orb.rotation.y = _core_spin * 1.8
+
+
+func _build_core_orb() -> void:
+	_core_orb = Node3D.new()
+	_core_orb.position = Vector3(0.0, 2.05, 0.45)
+	_core_orb.visible = false
+	_pivot.add_child(_core_orb)
+	var crystal := MeshInstance3D.new()
+	var cm := SphereMesh.new()
+	cm.radius = 0.22
+	cm.height = 0.52
+	cm.radial_segments = 6
+	cm.rings = 2
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.45, 0.92, 1.0)
+	mat.emission_enabled = true
+	mat.emission = Color(0.35, 0.85, 1.0)
+	mat.emission_energy_multiplier = 1.6
+	cm.material = mat
+	crystal.mesh = cm
+	crystal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_core_orb.add_child(crystal)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.28
+	tm.outer_radius = 0.34
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(0.75, 0.92, 1.0)
+	rmat.metallic = 0.6
+	tm.material = rmat
+	ring.mesh = tm
+	ring.rotation = Vector3(0.5, 0.0, 0.5)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_core_orb.add_child(ring)
 
 
 ## 내가 친 것이면 휘두르고, 서 있을 때는 맞은 쪽을 바라본다.
