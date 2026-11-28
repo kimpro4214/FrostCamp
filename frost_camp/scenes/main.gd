@@ -61,7 +61,7 @@ var _sfx: Node
 var _last_money := 0
 var _last_stack := 0
 var _step_timer := 0.0
-var _raid_arrow: Node3D
+var _raid_arrows: Array[Node3D] = []
 var _goal_arrow: Node3D
 ## 0(맑음)~1(눈보라). 화면 효과가 천천히 따라간다.
 var _storm := 0.0
@@ -176,7 +176,8 @@ func _ready() -> void:
 		bear.setup(sim, sim.bears[i], false)
 		Juice.pop(bear, Vector3(0.3, 1.6, 0.3), 0.4))
 	_build_storm_veil()
-	_raid_arrow = _make_arrow(RAID_ARROW_COLOR)
+	for _k in maxi(sim.raid.spawns.size(), 1):
+		_raid_arrows.append(_make_arrow(RAID_ARROW_COLOR))
 	_goal_arrow = _make_arrow(GOAL_ARROW_COLOR)
 	var walls := WallView.new()
 	walls.name = "Walls"
@@ -394,17 +395,36 @@ func _make_arrow(color: Color) -> Node3D:
 
 
 func _update_arrow() -> void:
-	var target := Vector2.INF
 	var here := sim.player.pos
-	if sim.raid.state == Raid.State.WARNING:
-		target = sim.raid.spawn_pos
-	elif sim.raid.state == Raid.State.ATTACKING:
-		for raider in sim.raid.bears:
-			if raider.is_alive() and (target == Vector2.INF or here.distance_to(raider.pos) < here.distance_to(target)):
-				target = raider.pos
-	_raid_arrow.visible = target != Vector2.INF and here.distance_to(target) > ARROW_HIDE_DIST and not sim.boss_raid.active
-	if _raid_arrow.visible:
-		_point_arrow(_raid_arrow, target - here)
+	var targets: Array[Vector2] = []
+	if not sim.boss_raid.active:
+		if sim.raid.state == Raid.State.WARNING:
+			var gates: Array[int] = sim.raid.spawn_indices
+			if gates.is_empty():
+				targets.append(sim.raid.spawn_pos)
+			else:
+				for gate_idx in gates:
+					if gate_idx >= 0 and gate_idx < sim.raid.spawns.size():
+						targets.append(sim.raid.spawns[gate_idx])
+		elif sim.raid.state == Raid.State.ATTACKING:
+			var per_gate := {}
+			for raider in sim.raid.bears:
+				if not raider.is_alive():
+					continue
+				var g: int = raider.spawn_index
+				if not per_gate.has(g) or here.distance_to(raider.pos) < here.distance_to(per_gate[g]):
+					per_gate[g] = raider.pos
+			for pos: Vector2 in per_gate.values():
+				targets.append(pos)
+	var shown := 0
+	for i in _raid_arrows.size():
+		var arrow := _raid_arrows[i]
+		if i < targets.size() and here.distance_to(targets[i]) > ARROW_HIDE_DIST:
+			arrow.visible = true
+			_point_arrow(arrow, targets[i] - here)
+			shown += 1
+		else:
+			arrow.visible = false
 	var goal := sim.next_goal()
 	var goal_pos := Vector2.INF
 	if sim.can_install_core():
@@ -413,7 +433,7 @@ func _update_arrow() -> void:
 		goal_pos = goal.pos
 	elif sim.needs_boss_kill() and sim.boss_raid.is_available():
 		goal_pos = sim.boss_raid.portal_pos
-	_goal_arrow.visible = started and goal_pos != Vector2.INF and not _raid_arrow.visible and not sim.boss_raid.active \
+	_goal_arrow.visible = started and goal_pos != Vector2.INF and shown == 0 and not sim.boss_raid.active \
 		and not sim.won and here.distance_to(goal_pos) > GOAL_HIDE_DIST
 	if _goal_arrow.visible:
 		_point_arrow(_goal_arrow, goal_pos - here)
