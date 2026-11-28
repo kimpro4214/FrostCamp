@@ -37,6 +37,7 @@ func _played(seconds: float) -> FrostSim:
 	sim.structures[0].hp = 18
 	sim.boss_raid.wins = 1
 	sim.boss_raid.reopen_left = 42.5
+	sim.core_carried = true
 	Fixtures.run_with_workers(sim, seconds, 0.1)
 	if not SaveGame.can_save(sim):
 		sim.raid.state = Raid.State.WAITING

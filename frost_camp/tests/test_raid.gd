@@ -202,3 +202,88 @@ func test_raider_walks_through_gate_path() -> void:
 		if bear.pos.distance_to(Vector2(0, 8.0)) < 1.6:
 			passed_gate = true
 	check(passed_gate, "길목 안쪽 점을 지나간다")
+
+
+func test_penguin_steals_money_and_returns_on_kill_or_escapes() -> void:
+	var balance := Fixtures.balance()
+	balance.raid.penguin = {"unlock_wave": 3, "count_base": 5, "count_max": 8, "hp_base": 4, "hp_growth": 1, "speed": 4.0, "flee_speed": 4.0, "steal_money": 30, "steal_items": 2, "bounty": 15}
+	var sim := FrostSim.new(balance, Fixtures.layout())
+	sim.money = 100
+	sim.stalls[0].cash = 20
+	var stolen_ev := []
+	var recovered_ev := []
+	var escaped_ev := []
+	sim.loot_stolen.connect(func(_i: int, amt: int) -> void: stolen_ev.append(amt))
+	sim.loot_recovered.connect(func(_i: int, amt: int) -> void: recovered_ev.append(amt))
+	sim.loot_escaped.connect(func(amt: int) -> void: escaped_ev.append(amt))
+	var p := RaidBear.new(Vector2(10, 3.5), 4, 4.0, "penguin")
+	p.breached = true
+	p.flee_pos = Vector2(10, 12)
+	sim.raid.state = Raid.State.ATTACKING
+	sim.raid.bears.append(p)
+	Fixtures.run(sim, 0.2)
+	check(p.fleeing, "펭귄이 훔치고 도주를 시작한다")
+	check_eq(p.stolen_money, 30, "판매대 돈(20) + 지갑(10) = 30을 훔쳤다")
+	check_eq(sim.money, 90, "지갑에서 10이 빠졌다")
+	check_eq(stolen_ev, [30], "약탈 이벤트")
+	# 도주 중 포탑/플레이어가 잡으면 회수 + 현상금
+	sim._reward_raider_kill(sim.player, p)
+	check_eq(sim.money, 90 + 30 + 15, "훔친 돈 회수 + 현상금 15")
+	check_eq(recovered_ev, [30], "회수 이벤트")
+	# 두 번째 펭귄은 도주 성공 시 돈 손실
+	var p2 := RaidBear.new(Vector2(10, 11.5), 4, 4.0, "penguin")
+	p2.breached = true
+	p2.fleeing = true
+	p2.stolen_money = 25
+	p2.flee_pos = Vector2(10, 12)
+	sim.raid.bears.append(p2)
+	Fixtures.run(sim, 0.2)
+	check(p2.escaped and not p2.is_alive(), "도주 완료 시 사라진다")
+	check_eq(escaped_ev, [25], "도주 손실 이벤트")
+
+
+func test_frost_bear_ranged_attacks_and_chills_merc_and_tower() -> void:
+	var balance := Fixtures.balance()
+	balance.raid.frost_bear = {"unlock_wave": 4, "hp_mult": 1.3, "speed": 1.5, "ranged_range": 8.0, "ranged_interval": 1.0, "ranged_damage": 3, "chill_duration": 3.0, "chill_mult": 0.5}
+	balance.mercs = {"damage": 1, "interval": 1.5, "range": 9.0, "speed": 3.5, "keep_distance": 5.0}
+	balance.workers.merc = {"speed": 3.5, "hp": 6}
+	balance.zones.merc = {"costs": [10], "effect": {"hire": "merc"}, "optional": true}
+	var layout := Fixtures.layout()
+	layout.zones.merc = [-12, 8]
+	var sim := FrostSim.new(balance, layout)
+	sim._apply_effect({"hire": "merc"})
+	sim.workers[0].zone_id = "merc"
+	sim.find_zone("merc").level = 1
+	sim.workers[0].pos = Vector2(0, 6)
+	var fb := RaidBear.new(Vector2(0, 12), 40, 1.5, "frost_bear")
+	sim.raid.state = Raid.State.ATTACKING
+	sim.raid.bears.append(fb)
+	var bolts := []
+	sim.frost_bolt_fired.connect(func(_i: int, pos: Vector2) -> void: bolts.append(pos))
+	Fixtures.run(sim, 1.1)
+	check(bolts.size() >= 1, "서리 곰이 원거리 얼음 덩어리를 던진다")
+	check(sim.workers[0].hp < 6.0 and sim.workers[0].chill_left > 0.0, "용병이 피해를 입고 둔화된다")
+	Fixtures.run(sim, 1.1)
+	check(sim.workers[0].dead, "서리 곰에게 맞아 용병이 쓰러진다")
+	check_eq(sim.find_zone("merc").level, 0, "쓰러진 용병은 다시 고용해야 한다")
+
+
+func test_dual_gate_wave_spawns_from_two_gates() -> void:
+	var balance := Fixtures.balance()
+	balance.raid.dual_gate_wave = 6
+	balance.raid.penguin = {"unlock_wave": 3, "count_base": 5, "count_max": 8, "hp_base": 4, "hp_growth": 1, "speed": 3.6, "flee_speed": 3.1, "steal_money": 45, "steal_items": 2, "bounty": 15}
+	balance.raid.frost_bear = {"unlock_wave": 4, "hp_mult": 1.3, "speed": 1.6, "ranged_range": 7.5, "ranged_interval": 2.2, "ranged_damage": 3, "chill_duration": 3.0, "chill_mult": 0.5}
+	var layout := Fixtures.layout()
+	layout.raid_spawns = [[0, 20], [20, 0], [-20, 0]]
+	var sim := FrostSim.new(balance, layout)
+	sim.raid.wave = 5
+	sim.raid.state = Raid.State.WAITING
+	sim.raid.time_left = 0.05
+	Fixtures.run(sim, 0.1)
+	check_eq(sim.raid.wave_theme, "mixed", "6웨이브는 양면 습격 테마")
+	check_eq(sim.raid.spawn_indices.size(), 2, "두 길목이 선택된다")
+	Fixtures.run(sim, 5.1)
+	var gates := {}
+	for b in sim.raid.bears:
+		gates[b.spawn_index] = true
+	check_eq(gates.size(), 2, "실제로 두 길목에서 적이 동시에 나타난다")

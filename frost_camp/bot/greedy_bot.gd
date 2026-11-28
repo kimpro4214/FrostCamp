@@ -46,11 +46,39 @@ func step(delta: float) -> void:
 	time += delta
 
 
-## 보스 레이드 중에는 빨간 원을 피하며 곰왕과 거리를 두고 쏜다.
+## 보스 레이드 중에는 돌진·충격파·빨간 원을 피하며 수정과 졸개를 먼저 정리하고 곰왕을 쏜다.
 func _step_boss(delta: float) -> void:
 	var raid := sim.boss_raid
 	var p := sim.player.pos
 	var move := Vector2.ZERO
+	# 1. 돌진 예고/진행 선분에서 옆으로 비킨다.
+	var bstate: String = raid.boss.get("state", "chase")
+	if bstate == "charge_warn" or bstate == "charge":
+		var a: Vector2 = raid.boss.get("charge_from", raid.boss.pos)
+		var b: Vector2 = raid.boss.get("charge_to", raid.boss.pos)
+		var seg := b - a
+		var len_sq := seg.length_squared()
+		if len_sq > 0.01:
+			var t := clampf((p - a).dot(seg) / len_sq, 0.0, 1.0)
+			var closest := a + seg * t
+			var safe_w := float(raid.config.get("charge_width", 2.4)) * 0.5 + 1.4
+			if p.distance_to(closest) < safe_w:
+				var side := Vector2(-seg.y, seg.x).normalized()
+				if (p - closest).dot(side) < 0.0:
+					side = -side
+				move += side * 4.0
+	# 2. 빙결 충격파 링 안전지대(바깥쪽 또는 아주 가까우면 안쪽)로 피한다.
+	if raid.shockwave.get("active", false):
+		var sw: Dictionary = raid.shockwave
+		var sw_pos: Vector2 = sw.pos
+		var d := p.distance_to(sw_pos)
+		if d >= float(sw.inner) - 0.4 and d <= float(sw.outer) + 0.4:
+			var out: Vector2 = (p - sw_pos).normalized() if d > 0.01 else Vector2.RIGHT
+			if d < (float(sw.inner) + float(sw.outer)) * 0.45:
+				move -= out * 3.5
+			else:
+				move += out * 3.5
+	# 3. 빨간 원 낙빙 회피
 	var slam_r := float(raid.config.slam_radius) + 0.8
 	for s: Dictionary in raid.slams:
 		if not s.done and p.distance_to(s.pos) < slam_r:
@@ -73,11 +101,18 @@ func _step_boss(delta: float) -> void:
 	sim.player.pos = raid._clamp_arena(p + move.limit_length(1.0) * sim.agent_speed(sim.player) * delta)
 	if raid.cooldown <= 0.0:
 		var aim: Vector2 = raid.boss.pos
-		var best := 5.0
-		for m: Dictionary in raid.minions:
-			if m.alive and sim.player.pos.distance_to(m.pos) < best:
-				best = sim.player.pos.distance_to(m.pos)
-				aim = m.pos
+		var found_crystal := false
+		for c: Dictionary in raid.crystals:
+			if c.alive:
+				aim = c.pos
+				found_crystal = true
+				break
+		if not found_crystal:
+			var best := 5.0
+			for m: Dictionary in raid.minions:
+				if m.alive and sim.player.pos.distance_to(m.pos) < best:
+					best = sim.player.pos.distance_to(m.pos)
+					aim = m.pos
 		raid.shoot(aim)
 
 
@@ -123,8 +158,11 @@ func _choose_target() -> Dictionary:
 			return {"kind": "zone", "pos": structure.repair.pos}
 
 	var zone := cheapest_zone()
+	# 빙하 코어를 들고 항구가 열려 있으면 배 앞 장착 존으로 가져가 장착한다.
+	if sim.can_install_core():
+		return {"kind": "portal", "pos": sim.core_install_pos}
 	# 보스 처치 부품이 남았고 습격 직후 여유가 있거나 살 존이 더 없으면 빙하 동굴로 간다.
-	if sim.missing_boss_part() != "" and sim.boss_raid.can_start():
+	if sim.needs_boss_kill() and sim.boss_raid.can_start():
 		var safe_window := sim.gun_level >= 3 and sim.raid.state == Raid.State.WAITING and sim.raid.time_left > 50.0
 		if zone == null or safe_window:
 			return {"kind": "portal", "pos": sim.boss_raid.portal_pos}

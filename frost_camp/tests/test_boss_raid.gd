@@ -135,7 +135,7 @@ func test_merc_posts_and_sortie() -> void:
 	sim.raid.state = Raid.State.ATTACKING
 	sim.raid.bears.append(bear)
 	var goal: Vector2 = WorkerBrain.choose(sim, sim.workers[0]).pos
-	check(absf(goal.distance_to(bear.pos) - 4.0) < 0.01, "습격 중에는 곰에게서 4m 떨어진 자리로 나간다")
+	check(absf(goal.distance_to(bear.pos) - WorkerBrain.MERC_KEEP) < 0.01, "습격 중에는 곰에게서 MERC_KEEP 거리 자리로 나간다")
 
 
 ## 레이드가 끝나면 reopen_delay초 동안 입구가 닫힌다(8차 QA 1번).
@@ -207,3 +207,113 @@ func test_boss_ship_part_unlocks_once_before_ending() -> void:
 	sim.boss_raid.shoot(sim.boss_raid.boss.pos)
 	Fixtures.run(sim, 0.05)
 	check_eq(got, ["ship_core"], "두 번째 처치에는 중복 획득하지 않는다")
+
+
+func test_boss_win_carries_core_then_installs_at_ship_for_ending() -> void:
+	var sim := _make_sim()
+	sim.balance.boss.ship_part = "ship_core"
+	sim.balance.boss.core_install_delay = 1.0
+	sim.balance.boss.core_install_radius = 1.6
+	sim.balance.ending.ship_parts = ["ship_hull", "ship_mast", "ship_core"]
+	sim.core_install_pos = Vector2(25, 0)
+	sim._apply_effect({"unlock": "ship_hull"})
+	sim._apply_effect({"unlock": "ship_mast"})
+	_start(sim)
+	sim.boss_raid.boss.hp = 1
+	sim.boss_raid.shoot(sim.boss_raid.boss.pos)
+	Fixtures.run(sim, 0.05)
+	check(sim.core_carried, "곰왕을 잡으면 먼저 빙하 코어를 보유 상태가 된다")
+	check(not sim.won, "배에 가져가기 전에는 엔딩이 나오지 않는다")
+	check(not sim.unlocked.has("ship_core"), "아직 배에 장착 전이다")
+	sim.player.pos = Vector2(25, 0)
+	Fixtures.run(sim, 0.5)
+	check(not sim.won, "장착 시간 전에는 아직 끝나지 않는다")
+	Fixtures.run(sim, 0.6)
+	check(not sim.core_carried, "장착이 끝나면 보유 상태가 풀린다")
+	check(sim.unlocked.has("ship_core"), "배에 빙하 코어가 장착된다")
+	check(sim.won, "6번째 부품 장착과 함께 엔딩")
+
+
+func test_boss_charge_pillar_stagger_and_double_damage() -> void:
+	var sim := _make_sim()
+	sim.balance.boss.merge({
+		"hp": 200, "pattern_interval": 3.0, "charge_warn": 0.2, "charge_speed": 15.0,
+		"charge_dist": 14.0, "charge_width": 2.4, "charge_damage": 4.0,
+		"stagger_time": 3.0, "stagger_mult": 2.0,
+		"pillar_count": 4, "pillar_ring_radius": 6.0, "pillar_radius": 1.0, "pillar_respawn": 15.0,
+	}, true)
+	_start(sim)
+	var raid := sim.boss_raid
+	check_eq(raid.pillars.size(), 4, "아레나에 얼음 기둥 4개가 선다")
+	# 플레이어를 0번 기둥 뒤쪽에 세워 돌진을 기둥으로 유도한다.
+	var pillar_pos: Vector2 = raid.pillars[0].pos
+	raid.boss.pos = raid.arena_center
+	sim.player.pos = raid._clamp_arena(pillar_pos + (pillar_pos - raid.arena_center).normalized() * 3.0)
+	raid._start_charge_warn(1)
+	Fixtures.run(sim, 0.25)
+	check_eq(raid.boss.state, "charge", "돌진 시작")
+	Fixtures.run(sim, 0.8)
+	check(not raid.pillars[0].alive, "돌진이 기둥에 부딪혀 기둥이 부서진다")
+	check_eq(raid.boss.state, "staggered", "곰왕이 그로기 상태가 된다")
+	var hp_before: int = raid.boss.hp
+	raid.cooldown = 0.0
+	raid.shoot(raid.boss.pos)
+	check_eq(hp_before - raid.boss.hp, 6, "그로기 중에는 피해 2배(3 -> 6)")
+
+
+func test_boss_phase2_shield_cannon_and_healing_crystals() -> void:
+	var sim := _make_sim()
+	sim.balance.boss.merge({
+		"hp": 200, "pattern_interval": 100.0, "phase2_ratio": 0.5,
+		"shield_hp": 60, "shield_normal_mult": 0.5, "shield_cannon_mult": 3.0, "shield_break_stagger": 1.5,
+		"crystal_count": 2, "crystal_hp": 10, "crystal_heal_per_sec": 5.0,
+	}, true)
+	sim.balance.zones.weapon_cannon = {"costs": [10], "effect": {"unlock": "weapon_cannon"}, "optional": true}
+	sim.zones.append(PurchaseZone.new("weapon_cannon", Vector2(-19, 2), sim.balance.zones.weapon_cannon))
+	sim.find_zone("weapon_cannon").level = 1
+	_start(sim)
+	var raid := sim.boss_raid
+	raid.boss.hp = 90
+	Fixtures.run(sim, 0.1)
+	check_eq(raid.boss.phase, 2, "HP 50% 이하에서 2페이즈 진입")
+	check_eq(raid.boss.shield, 60, "2페이즈 얼음 방어막 생성")
+	check_eq(raid.crystals.size(), 2, "재생 수정 2개 생성")
+	# 수정이 보스 체력을 회복시키는지 확인
+	var hp_mid: int = raid.boss.hp
+	Fixtures.run(sim, 0.5)
+	check(raid.boss.hp > hp_mid, "재생 수정이 살아 있으면 보스 체력이 회복된다")
+	# 얼음 대포로 방어막 3배 피해(10 * 3 = 30, 2발에 파괴)
+	raid.select_weapon("cannon")
+	raid.cooldown = 0.0
+	raid.shoot(raid.boss.pos)
+	check_eq(raid.boss.shield, 30, "얼음 대포는 방어막에 3배 피해")
+	raid.cooldown = 0.0
+	raid.shoot(raid.boss.pos)
+	check_eq(raid.boss.shield, 0, "방어막 파괴")
+	check_eq(raid.boss.state, "staggered", "방어막 파괴 시 경직")
+
+
+func test_boss_patterns_damage_and_kill_mercs() -> void:
+	var sim := _make_sim()
+	sim.balance.boss.merge({
+		"hp": 200, "pattern_interval": 100.0,
+		"shockwave_warn": 0.2, "shockwave_inner": 2.5, "shockwave_outer": 6.5, "shockwave_damage": 3.0,
+		"charge_warn": 0.2, "charge_speed": 15.0, "charge_dist": 12.0, "charge_width": 2.4, "charge_damage": 4.0,
+	}, true)
+	sim._apply_effect({"hire": "merc"})
+	sim.workers[0].zone_id = "merc"
+	sim.find_zone("merc").level = 1
+	_start(sim)
+	var raid := sim.boss_raid
+	var merc := sim.workers[0]
+	# 용병을 충격파 링 안쪽(거리 4.5m)에 두고 충격파 발동
+	merc.pos = raid.boss.pos + Vector2(4.5, 0.0)
+	raid._start_shockwave_warn()
+	Fixtures.run(sim, 0.3)
+	check(merc.hp < merc.max_hp, "빙결 충격파에 용병이 피해를 입는다")
+	# 두 번째 충격파로 용병 사망
+	merc.pos = raid.boss.pos + Vector2(4.5, 0.0)
+	raid._start_shockwave_warn()
+	Fixtures.run(sim, 0.3)
+	check(merc.dead, "보스 패턴을 맞고 용병이 쓰러진다")
+	check_eq(sim.find_zone("merc").level, 0, "쓰러진 용병 존 단계가 내려간다")

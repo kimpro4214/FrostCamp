@@ -38,6 +38,9 @@ func test_bot_defeats_boss_for_ship_core() -> void:
 	balance.ending.ship_parts = ["ship_hull", "ship_mast", "ship_core"]
 	var layout := Fixtures.layout()
 	layout.raid_arena = {"portal": [-15, 5], "center": [-60, 40], "radius": 10, "player_start": [-60, 46], "boss_start": [-60, 34]}
+	layout.core_install = [25, 0]
+	balance.boss.core_install_delay = 0.5
+	balance.boss.core_install_radius = 1.6
 	var sim := FrostSim.new(balance, layout)
 	for zone in sim.zones:
 		zone.level = zone.costs.size()
@@ -45,7 +48,8 @@ func test_bot_defeats_boss_for_ship_core() -> void:
 	sim.unlocked["ship_mast"] = true
 	sim.gun_level = 3
 	var bot := GreedyBot.new(sim)
-	while bot.time < 40.0 and not sim.won:
+	while bot.time < 60.0 and not sim.won:
 		bot.step(0.05)
-	check(sim.unlocked.has("ship_core"), "봇이 곰왕을 잡아 빙하 코어를 얻는다")
-	check(sim.won, "빙하 코어를 얻어 엔딩에 도달한다")
+	check(sim.unlocked.has("ship_core"), "봇이 곰왕을 잡고 빙하 코어를 배에 장착한다")
+	check(not sim.core_carried, "장착 뒤에는 보유 상태가 풀린다")
+	check(sim.won, "빙하 코어를 배에 장착해 엔딩에 도달한다")
