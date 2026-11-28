@@ -12,6 +12,7 @@ var requires: Array
 var optional := false
 var level := 0
 var paid := 0
+var cost_mult := 1.0
 var _carry := 0.0
 
 
@@ -29,11 +30,11 @@ func is_maxed() -> bool:
 
 
 func cost() -> int:
-	return int(costs[level])
+	return maxi(roundi(float(costs[mini(level, costs.size() - 1)]) * cost_mult), 1)
 
 
 func remaining() -> int:
-	return cost() - paid
+	return maxi(cost() - paid, 0)
 
 
 ## 이번 프레임에 money에서 낼 금액을 계산해 반영한다. 낸 금액을 돌려준다.

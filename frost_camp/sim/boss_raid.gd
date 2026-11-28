@@ -226,9 +226,8 @@ func shoot(target: Vector2) -> bool:
 
 func _weapon_damage(name: String) -> int:
 	var spec: Dictionary = weapons[name]
-	if spec.damage is Array:
-		return int(spec.damage[clampi(sim.gun_level, 1, spec.damage.size()) - 1])
-	return int(spec.damage)
+	var base := int(spec.damage[clampi(sim.gun_level, 1, spec.damage.size()) - 1]) if spec.damage is Array else int(spec.damage)
+	return maxi(roundi(float(base) * sim.perk_mult("player_damage_mult")), 1)
 
 
 ## from→to 선분에 처음 닿는 적(곰왕, 재생 수정, 작은 곰).
@@ -657,7 +656,8 @@ func _tick_mercs(delta: float) -> void:
 		if target == null:
 			continue
 		_merc_timers[ids[k]] = 0.0
-		_damage_target(target, int(merc_config.damage), "merc")
+		var m_dmg := maxi(roundi(float(merc_config.damage) * sim.perk_mult("merc_damage_mult")), 1)
+		_damage_target(target, m_dmg, "merc")
 		shot.emit(w.pos, target_pos, "merc")
 
 

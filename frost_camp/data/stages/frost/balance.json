@@ -430,5 +430,22 @@
 	"ending": {
 		"ship_parts": ["ship_hull", "ship_engine", "ship_blade", "ship_mast", "ship_fuel", "ship_core"],
 		"star_minutes": [30.0, 40.0]
+	},
+	"perks": {
+		"1": [
+			{ "id": "merchant_sense", "sell_price_mult": 1.15 },
+			{ "id": "nimble_hands", "player_speed_mult": 1.2, "player_capacity_add": 6 },
+			{ "id": "worker_cheer", "worker_speed_mult": 1.25, "worker_capacity_add": 3 }
+		],
+		"2": [
+			{ "id": "golden_touch", "premium_chance_mult": 2.0, "premium_price_mult": 1.25 },
+			{ "id": "hunter_blood", "player_damage_mult": 1.25, "bear_respawn_mult": 0.65 },
+			{ "id": "iron_engineer", "tower_damage_mult": 1.5, "repair_cost_mult": 0.5, "structure_hp_mult": 1.4 }
+		],
+		"3": [
+			{ "id": "ship_express", "ship_cost_mult": 0.88, "conveyor_speed_mult": 1.4 },
+			{ "id": "elite_mercs", "merc_damage_mult": 1.5, "merc_hp_mult": 1.5, "merc_cost_mult": 0.75 },
+			{ "id": "flame_blessing", "cold_drain_mult": 0.5, "player_hp_mult": 1.5, "raider_bounty_mult": 2.0 }
+		]
 	}
 }

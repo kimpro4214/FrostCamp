@@ -37,9 +37,9 @@ func take_interval() -> float:
 
 ## 원목들을 앞으로 보낸다. 앞 원목과 spacing보다 가까워지지 않는다.
 ## can_deliver가 true면 끝에 닿은 원목을 내려놓고, 내려놓은 개수를 돌려준다.
-func advance(delta: float, can_deliver: bool) -> int:
+func advance(delta: float, can_deliver: bool, speed_mult: float = 1.0) -> int:
 	var delivered := 0
-	var step := speed() * delta
+	var step := speed() * speed_mult * delta
 	var limit := length
 	var i := 0
 	while i < items.size():
@@ -54,8 +54,8 @@ func advance(delta: float, can_deliver: bool) -> int:
 
 
 ## 실을 차례이고 시작점이 비어 있으면 true. true를 돌려주면 원목 하나를 실은 것이다.
-func try_load(delta: float, available: bool) -> bool:
-	_take_timer = minf(_take_timer + delta, take_interval())
+func try_load(delta: float, available: bool, speed_mult: float = 1.0) -> bool:
+	_take_timer = minf(_take_timer + delta * speed_mult, take_interval())
 	if not available or _take_timer < take_interval():
 		return false
 	if not items.is_empty() and items[-1] < spacing:

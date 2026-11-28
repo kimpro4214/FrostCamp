@@ -52,16 +52,23 @@ func show_result(sim: FrostSim) -> void:
 		_stars.get_child(i).modulate = UiStyle.GOLD if i < stars else EMPTY_STAR
 	for child in _rows.get_children():
 		child.queue_free()
-	for row in [
+	var rows := [
 		["탈출 시간", "%d:%02d" % [seconds / 60, seconds % 60]],
 		["번 돈", "$%d" % sim.total_earned],
 		["잡은 곰", "%d마리" % sim.bears_killed],
 		["고용한 일꾼", "%d명" % sim.workers.size()],
 		["곰왕 처치", "%d번" % sim.boss_raid.wins],
 		["최고 기록", "새 기록!" if is_new else Records.format_time(best_before)],
-	]:
+	]
+	if not sim.perks.is_empty():
+		var perk_texts: Dictionary = GameData.load_json(GameData.path("text")).get("perks", {})
+		var names: PackedStringArray = []
+		for pid in sim.perks:
+			names.append(str(perk_texts.get(pid, {}).get("name", pid)))
+		rows.append(["캠프 특전", " · ".join(names)])
+	for row in rows:
 		var key := UiStyle.label(row[0], 30, Color(0.8, 0.88, 1.0))
-		var value := UiStyle.label(row[1], 34, UiStyle.GOLD if row[1] == "새 기록!" else Color.WHITE)
+		var value := UiStyle.label(row[1], 30 if row[0] == "캠프 특전" else 34, UiStyle.GOLD if row[1] == "새 기록!" else (UiStyle.ICE if row[0] == "캠프 특전" else Color.WHITE))
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_rows.add_child(key)

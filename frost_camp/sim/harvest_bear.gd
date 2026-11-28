@@ -41,9 +41,9 @@ func take_hit(damage: int) -> bool:
 
 
 ## 싸우는 중이 아니면 배회한다. 쓰러져 있으면 리스폰을 기다린다.
-func tick(delta: float, fighting: bool, rng: RandomNumberGenerator) -> void:
+func tick(delta: float, fighting: bool, rng: RandomNumberGenerator, respawn_mult: float = 1.0) -> void:
 	if not is_alive():
-		respawn_left -= delta
+		respawn_left -= delta / maxf(respawn_mult, 0.1)
 		if respawn_left <= 0.0:
 			respawn_left = 0.0
 			hp = max_hp

@@ -51,6 +51,9 @@ signal blizzard_ended
 signal part_unlocked(part: String)
 ## 보스 처치로 빙하 코어를 손에 넣었다(아직 배에 장착 전).
 signal core_obtained
+## 모닥불 단계가 올라 캠프 특전 3종 중 1종을 고를 차례다.
+signal perk_offered(tier: int, options: Array)
+signal perk_chosen(perk_id: String)
 signal game_won
 
 var balance: Dictionary
@@ -106,6 +109,9 @@ var core_install_pos := Vector2.ZERO
 var core_install_wait := 0.0
 ## 가장 최근 해금된 쇄빙선 부품 id(엔딩 직전 코어 장착 연출 판별용)
 var last_unlocked_part := ""
+## 모닥불 단계별로 고른 캠프 특전 id 목록과 현재 선택 대기 중인 단계(0이면 없음)
+var perks: Array[String] = []
+var pending_perk_tier := 0
 ## 구매로 열린 것들(지역, 판매대). 이름 → true
 var unlocked := {}
 ## 지역 이름 → {"rect": Rect2, "gate": Vector2, "open": bool}
@@ -253,6 +259,7 @@ func _init(balance_data: Dictionary, layout: Dictionary, seed_value: int = 1) ->
 
 func agent_speed(agent: SimAgent) -> float:
 	var speed: float = agent.speed if agent is Worker else stats.move_speed
+	speed *= perk_mult("worker_speed_mult") if agent is Worker else perk_mult("player_speed_mult")
 	if agent.dazed_left > 0.0:
 		speed *= float(balance.player.dazed_speed_mult)
 	if agent.warmth <= 0.0:
@@ -260,6 +267,100 @@ func agent_speed(agent: SimAgent) -> float:
 	if agent is Worker and agent.chill_left > 0.0:
 		speed *= float(balance.raid.get("frost_bear", {}).get("chill_mult", 0.5))
 	return speed
+
+
+## 모닥불 단계 tier에 제시할 특전 3종 목록. 없으면 빈 배열.
+func perk_options(tier: int) -> Array:
+	return balance.get("perks", {}).get(str(tier), [])
+
+
+## 특전 하나의 데이터 딕셔너리. 없으면 빈 Dictionary.
+func perk_spec(perk_id: String) -> Dictionary:
+	var all_perks: Dictionary = balance.get("perks", {})
+	for tier_key in all_perks:
+		for entry: Dictionary in all_perks[tier_key]:
+			if str(entry.id) == perk_id:
+				return entry
+	return {}
+
+
+## 선택한 특전들에서 key 배수의 곱(없으면 1.0).
+func perk_mult(key: String) -> float:
+	var result := 1.0
+	for pid in perks:
+		var spec := perk_spec(pid)
+		if spec.has(key):
+			result *= float(spec[key])
+	return result
+
+
+## 선택한 특전들에서 key 정수 보너스의 합(없으면 0).
+func perk_add(key: String) -> int:
+	var result := 0
+	for pid in perks:
+		var spec := perk_spec(pid)
+		if spec.has(key):
+			result += int(spec[key])
+	return result
+
+
+## 대기 중인 모닥불 특전 중 perk_id를 선택해 즉시 적용한다.
+func choose_perk(perk_id: String) -> bool:
+	if pending_perk_tier <= 0:
+		return false
+	var chosen := {}
+	for entry: Dictionary in perk_options(pending_perk_tier):
+		if str(entry.id) == perk_id:
+			chosen = entry
+			break
+	if chosen.is_empty():
+		return false
+	perks.append(perk_id)
+	pending_perk_tier = 0
+	if chosen.has("player_capacity_add"):
+		player.stack.capacity += int(chosen.player_capacity_add)
+	if chosen.has("player_hp_mult"):
+		var mul := float(chosen.player_hp_mult)
+		player.max_hp = roundf(player.max_hp * mul)
+		player.hp = player.max_hp
+	if chosen.has("worker_capacity_add"):
+		var add := int(chosen.worker_capacity_add)
+		for w in workers:
+			if not w.retired and not w.dead and w.stack.capacity > 0:
+				w.stack.capacity += add
+	if chosen.has("structure_hp_mult"):
+		var mul := float(chosen.structure_hp_mult)
+		for s in structures:
+			var old_max := s.max_hp
+			s.max_hp = roundi(float(s.max_hp) * mul)
+			if not s.is_broken():
+				s.hp = mini(s.hp + (s.max_hp - old_max), s.max_hp)
+	if chosen.has("merc_hp_mult"):
+		var mul := float(chosen.merc_hp_mult)
+		for w in workers:
+			if w.role == "merc" and not w.retired and not w.dead:
+				w.max_hp = roundf(w.max_hp * mul)
+				w.hp = w.max_hp
+	sync_perk_zone_costs()
+	perk_chosen.emit(perk_id)
+	return true
+
+
+## 특전 할인 배수를 쇄빙선 부품·용병·시설 수리 존에 동기화한다(저장 복원 시에도 호출).
+func sync_perk_zone_costs() -> void:
+	var ship_mult := perk_mult("ship_cost_mult")
+	var merc_mult := perk_mult("merc_cost_mult")
+	var repair_mult := perk_mult("repair_cost_mult")
+	var ship_parts: Array = balance.get("ending", {}).get("ship_parts", [])
+	for zone in zones:
+		if zone.id in ship_parts:
+			zone.cost_mult = ship_mult
+		elif zone.id == "merc":
+			zone.cost_mult = merc_mult
+		else:
+			zone.cost_mult = 1.0
+	for s in structures:
+		s.repair.cost_mult = repair_mult
 
 
 func is_heat_active(source: Dictionary) -> bool:
@@ -463,7 +564,7 @@ func tick(delta: float) -> void:
 		tree.tick(delta)
 	for stall in stalls:
 		if is_stall_working(stall):
-			stall.tick(delta)
+			stall.tick(delta, perk_mult("sell_price_mult"))
 	_tick_conveyor(delta)
 	_tick_unload(player, delta)
 	_tick_pile_take(player, delta, "log")
@@ -486,7 +587,7 @@ func tick(delta: float) -> void:
 		boss_raid.tick_portal(delta)
 		_tick_core_install(delta)
 		_tick_blizzard(delta)
-		_tick_cold(player, delta, stats.cold_drain * blizzard.cold_mult())
+		_tick_cold(player, delta, stats.cold_drain * blizzard.cold_mult() * perk_mult("cold_drain_mult"))
 	# 일꾼은 추위를 타지 않는다(3차 QA: 일꾼이 계속 어는 것이 불편했다).
 	for worker in workers:
 		worker.chill_left = maxf(worker.chill_left - delta, 0.0)
@@ -521,8 +622,9 @@ func tick(delta: float) -> void:
 			"merc":
 				_tick_merc_guard(worker, delta)
 	# 싸우는 곰은 이번 프레임에 싸운 모든 사람(플레이어, 사냥꾼)을 본 뒤에 움직인다.
+	var bear_respawn_mult := perk_mult("bear_respawn_mult")
 	for i in bears.size():
-		bears[i].tick(delta, _fighting_bears.has(i), rng)
+		bears[i].tick(delta, _fighting_bears.has(i), rng, bear_respawn_mult)
 	_tick_raid(delta)
 	_tick_towers(delta)
 	_tick_gun(delta)
@@ -530,6 +632,7 @@ func tick(delta: float) -> void:
 
 func _tick_unload(agent: SimAgent, delta: float) -> void:
 	var radius := float(balance.interact.stall_radius)
+	var premium_mult := perk_mult("sell_price_mult") * perk_mult("premium_price_mult")
 	for s in stalls.size():
 		var stall := stalls[s]
 		if not is_stall_working(stall) or agent.pos.distance_to(stall.pos) > radius:
@@ -538,7 +641,7 @@ func _tick_unload(agent: SimAgent, delta: float) -> void:
 		for premium in stall.premium:
 			if agent.stack.items.has(premium):
 				agent.stack.take(premium)
-				stall.cash += int(balance.items[premium].price)
+				stall.cash += maxi(roundi(float(balance.items[premium].price) * premium_mult), 1)
 				premium_sold.emit(s, premium)
 		if agent.stack.items.has(stall.item):
 			agent.unload_timer += delta
@@ -564,7 +667,8 @@ func _tick_chop(agent: SimAgent, delta: float, damage: int, only_item: String = 
 	tree_hit.emit(index, agent)
 	if trees[index].hit(damage):
 		# 플레이어가 빙결정을 캘 때만 가끔 보석이 나온다(광부는 못 캔다).
-		if trees[index].item == "crystal" and agent == player and balance.has("premium") and rng.randf() < float(balance.premium.get("gem_chance", 0.0)):
+		var gem_chance := float(balance.premium.get("gem_chance", 0.0)) * perk_mult("premium_chance_mult") if balance.has("premium") else 0.0
+		if trees[index].item == "crystal" and agent == player and rng.randf() < gem_chance:
 			agent.stack.push("gem")
 			premium_found.emit("gem", trees[index].pos)
 		else:
@@ -668,7 +772,8 @@ func _tick_fish(agent: SimAgent, delta: float) -> void:
 	if agent.fish_timer >= float(balance.fish.catch_interval):
 		agent.fish_timer = 0.0
 		# 플레이어가 낚을 때만 가끔 황금 연어가 걸린다(낚시꾼은 못 잡는다).
-		if agent == player and balance.has("premium") and rng.randf() < float(balance.premium.gold_salmon_chance):
+		var salmon_chance := float(balance.premium.gold_salmon_chance) * perk_mult("premium_chance_mult") if balance.has("premium") else 0.0
+		if agent == player and rng.randf() < salmon_chance:
 			agent.stack.push("gold_salmon")
 			premium_found.emit("gold_salmon", fishing_holes[hole])
 		else:
@@ -730,7 +835,7 @@ func _tick_fight(agent: SimAgent, delta: float) -> void:
 		_fighting_raiders[raider_index] = true
 	else:
 		_fighting_bears[bear_index] = true
-	var damage: int = agent.damage if agent is Worker else stats.harpoon_damage
+	var damage: int = agent.damage if agent is Worker else maxi(roundi(float(stats.harpoon_damage) * perk_mult("player_damage_mult")), 1)
 	agent.attack_timer += delta
 	if agent.attack_timer >= float(balance.player.harpoon_interval):
 		agent.attack_timer = 0.0
@@ -763,13 +868,14 @@ func _tick_fight(agent: SimAgent, delta: float) -> void:
 ## 컨베이어가 적치장 원목을 싣고 첫 원목 판매대로 보낸다. 컨베이어나 적치장이 부서지면 멈추고,
 ## 판매대가 부서지면 끝에 닿은 원목이 거기서 기다린다.
 func _tick_conveyor(delta: float) -> void:
+	var speed_mult := perk_mult("conveyor_speed_mult")
 	for item in conveyors:
 		var belt: Conveyor = conveyors[item]
 		if belt.level == 0 or belt.structure.is_broken():
 			continue
 		var stall := stalls[belt.stall]
-		stall.stock += belt.advance(delta, is_stall_working(stall))
-		if belt.try_load(delta, pile_count(item) > 0 and is_pile_open(item)):
+		stall.stock += belt.advance(delta, is_stall_working(stall), speed_mult)
+		if belt.try_load(delta, pile_count(item) > 0 and is_pile_open(item), speed_mult):
 			_change_pile(item, -1)
 
 
@@ -964,6 +1070,7 @@ func _tick_frost_bear(index: int, b: RaidBear, delta: float) -> bool:
 func _tick_towers(delta: float) -> void:
 	var config: Dictionary = balance.tower
 	var chill_mult := float(balance.raid.get("frost_bear", {}).get("chill_mult", 0.5))
+	var dmg_mult := perk_mult("tower_damage_mult")
 	for t in towers.size():
 		var tower: Dictionary = towers[t]
 		tower.chill_left = maxf(float(tower.get("chill_left", 0.0)) - delta, 0.0)
@@ -979,7 +1086,8 @@ func _tick_towers(delta: float) -> void:
 		tower.timer = 0.0
 		tower_fired.emit(t, target)
 		raider_hit.emit(target, null)
-		var damage: int = int(config.damage) + int(config.damage_add) * (int(tower.level) - 1)
+		var base_dmg: int = int(config.damage) + int(config.damage_add) * (int(tower.level) - 1)
+		var damage := maxi(roundi(float(base_dmg) * dmg_mult), 1)
 		var enemy := raid.bears[target]
 		if enemy.take_hit(damage):
 			if enemy.kind != "penguin":
@@ -1002,7 +1110,8 @@ func _tick_merc_guard(merc: Worker, delta: float) -> void:
 	merc.attack_timer = 0.0
 	raider_hit.emit(target, merc)
 	var enemy := raid.bears[target]
-	if enemy.take_hit(int(config.damage)):
+	var dmg := maxi(roundi(float(config.damage) * perk_mult("merc_damage_mult")), 1)
+	if enemy.take_hit(dmg):
 		if enemy.kind != "penguin":
 			bears_killed += 1
 		_reward_raider_kill(null, enemy)
@@ -1026,7 +1135,8 @@ func _tick_gun(delta: float) -> void:
 	gun_fired.emit(target)
 	raider_hit.emit(target, player)
 	var enemy := raid.bears[target]
-	if enemy.take_hit(int(config.damage[level])):
+	var dmg := maxi(roundi(float(config.damage[level]) * perk_mult("player_damage_mult")), 1)
+	if enemy.take_hit(dmg):
 		if enemy.kind != "penguin":
 			bears_killed += 1
 		_reward_raider_kill(player, enemy)
@@ -1036,8 +1146,9 @@ func _tick_gun(delta: float) -> void:
 ## 습격 적 보상. 도둑 펭귄은 훔친 돈을 100% 되돌려 주고 현상금을 지급한다.
 ## 습격 곰은 직접 잡았고 고기 판매대가 열려 있으면 고기, 아니면 현상금을 준다.
 func _reward_raider_kill(agent: SimAgent, raider: RaidBear = null) -> void:
+	var bounty_mult := perk_mult("raider_bounty_mult")
 	if raider != null and raider.kind == "penguin":
-		var bounty := int(balance.raid.get("penguin", {}).get("bounty", 15))
+		var bounty := maxi(roundi(float(balance.raid.get("penguin", {}).get("bounty", 15)) * bounty_mult), 1)
 		money += raider.stolen_money + bounty
 		total_earned += bounty
 		if raider.stolen_money > 0:
@@ -1050,7 +1161,7 @@ func _reward_raider_kill(agent: SimAgent, raider: RaidBear = null) -> void:
 		agent.stack.push("meat")
 	if meat > 0:
 		return
-	var reward := int(balance.raid.reward)
+	var reward := maxi(roundi(float(balance.raid.reward) * bounty_mult), 1)
 	money += reward
 	total_earned += reward
 
@@ -1189,6 +1300,15 @@ func _apply_effect(effect: Dictionary) -> void:
 			if source.id == effect.fire:
 				source.level = mini(source.level + 1, source.radii.size() - 1)
 				source.radius = float(source.radii[source.level])
+				var opts := perk_options(source.level)
+				if not opts.is_empty():
+					var already := false
+					for entry: Dictionary in opts:
+						if str(entry.id) in perks:
+							already = true
+					if not already:
+						pending_perk_tier = source.level
+						perk_offered.emit(source.level, opts)
 		return
 	if effect.has("gun"):
 		gun_level += int(effect.gun)
@@ -1224,6 +1344,13 @@ func _apply_effect(effect: Dictionary) -> void:
 		worker.line = effect.get("line", "")
 		if worker.line != "":
 			worker.carry_item = worker.line
+		if worker.stack.capacity > 0:
+			worker.stack.capacity += perk_add("worker_capacity_add")
+		if worker.role == "merc":
+			var hp_mul := perk_mult("merc_hp_mult")
+			if hp_mul != 1.0:
+				worker.max_hp = roundf(worker.max_hp * hp_mul)
+				worker.hp = worker.max_hp
 		_fill_warmth(worker)
 		workers.append(worker)
 		worker_hired.emit(workers.size() - 1)
@@ -1257,7 +1384,7 @@ func _add_wall(w: Dictionary) -> void:
 func _raise_walls() -> void:
 	wall_level += 1
 	var hp_levels: Array = balance.structures.wall.hp
-	var max_hp := int(hp_levels[mini(wall_level, hp_levels.size()) - 1])
+	var max_hp := roundi(float(hp_levels[mini(wall_level, hp_levels.size()) - 1]) * perk_mult("structure_hp_mult"))
 	for i in walls:
 		var structure := structures[i]
 		structure.max_hp = max_hp

@@ -40,7 +40,7 @@ func _init(stall_item: String, stall_pos: Vector2, stall_cash_pos: Vector2, bala
 	queue_max = int(config.queue_max)
 
 
-func tick(delta: float) -> void:
+func tick(delta: float, price_mult: float = 1.0) -> void:
 	if queue < queue_max:
 		_spawn_timer += delta
 		if _spawn_timer >= customer_refill:
@@ -56,6 +56,6 @@ func tick(delta: float) -> void:
 	if _sell_timer >= sell_interval:
 		_sell_timer = 0.0
 		stock -= 1
-		cash += price
+		cash += maxi(roundi(float(price) * price_mult), 1)
 		queue -= 1
 		served += 1

@@ -5,11 +5,11 @@ extends RefCounted
 ## 곰왕 레이드 중, 기지 습격이 쳐들어온 중, 엔딩 뒤에는 저장하지 않는다(그 상태의 화면을 되살리기 어렵다).
 
 ## 저장 형식이 바뀌면 올린다. 다른 버전의 저장은 버린다.
-const VERSION := 3
+const VERSION := 4
 
 const SIM_FIELDS := [
 	"money", "bears_killed", "time", "total_earned", "woodpile", "meat_pile", "holes_open",
-	"gun_level", "gun_timer", "wall_level", "unlocked", "stats", "haul_levels", "core_carried",
+	"gun_level", "gun_timer", "wall_level", "unlocked", "stats", "haul_levels", "core_carried", "perks",
 ]
 const AGENT_FIELDS := [
 	"pos", "chop_timer", "unload_timer", "pickup_timer", "fish_timer", "zone_wait", "zone_wait_id",
@@ -29,7 +29,7 @@ const TOWER_FIELDS := ["level", "timer"]
 
 
 static func can_save(sim: FrostSim) -> bool:
-	return not sim.won and not sim.boss_raid.active and sim.raid.state != Raid.State.ATTACKING
+	return not sim.won and sim.pending_perk_tier == 0 and not sim.boss_raid.active and sim.raid.state != Raid.State.ATTACKING
 
 
 static func capture(sim: FrostSim) -> Dictionary:
@@ -103,6 +103,7 @@ static func restore(sim: FrostSim, data: Dictionary) -> void:
 	_put(sim.blizzard, data.blizzard)
 	_put(sim.boss_raid, data.boss)
 	sim.hole_users.fill(null)
+	sim.sync_perk_zone_costs()
 
 
 static func has_save() -> bool:
