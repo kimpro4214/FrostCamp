@@ -43,19 +43,20 @@ func setup(frost_sim: FrostSim, purchase_zone: PurchaseZone, zone_name: String, 
 	_icon.texture = _icon_texture
 	_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_icon.no_depth_test = true
-	_icon.pixel_size = 0.01
-	_icon.position.y = 1.55
+	_icon.pixel_size = 0.008
+	_icon.position.y = 1.65
 	add_child(_icon)
-	_label.font_size = 44
-	_label.position.y = 0.85
+	_label.font_size = 38
+	_label.pixel_size = 0.0075
+	_label.position.y = 0.95
 	_price = Label3D.new()
 	_price.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_price.no_depth_test = true
-	_price.font_size = 60
+	_price.font_size = 48
 	_price.outline_size = 14
 	_price.outline_modulate = Color(0.25, 0.15, 0.0)
-	_price.pixel_size = 0.008
-	_price.position.y = 0.45
+	_price.pixel_size = 0.0075
+	_price.position.y = 0.25
 	add_child(_price)
 	sim.zone_purchased.connect(func(id: String, _level: int) -> void:
 		if id == zone.id:
@@ -76,11 +77,11 @@ func _process(_delta: float) -> void:
 		_fill.visible = false
 		_price.text = "모닥불 %d단계 필요" % fire
 		_price.modulate = LOCKED_COLOR
-		_price.font_size = 44
+		_price.font_size = 34
 		return
 	_price.text = "$ %d" % zone.remaining()
 	_price.modulate = GOLD
-	_price.font_size = 60
+	_price.font_size = 48
 	var progress := float(zone.paid) / zone.cost()
 	_fill.scale = Vector3(progress, 1.0, progress)
 	_fill.visible = progress > 0.0

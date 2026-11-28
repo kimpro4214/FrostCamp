@@ -686,9 +686,10 @@ func _build_portal() -> void:
 	_portal_label = Label3D.new()
 	_portal_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_portal_label.no_depth_test = true
-	_portal_label.font_size = 64
-	_portal_label.outline_size = 14
-	_portal_label.position.y = 3.3
+	_portal_label.font_size = 54
+	_portal_label.outline_size = 18
+	_portal_label.outline_modulate = Color(0.06, 0.1, 0.18)
+	_portal_label.position.y = 3.2
 	root.add_child(_portal_label)
 
 

@@ -42,6 +42,9 @@ var _goal_chip: PanelContainer
 var _goal_label: Label
 var _core_chip: PanelContainer
 var _core_label: Label
+var _perk_chip: PanelContainer
+var _perk_label: Label
+var _perk_texts := {}
 ## 구매 존 id → 화면 이름(text.json)
 var _zone_names := {}
 var _boss_title: Label
@@ -59,7 +62,9 @@ const WEAPON_NAMES := {"harpoon": "1  작살총", "spread": "2  산탄 작살", 
 
 func setup(frost_sim: FrostSim) -> void:
 	sim = frost_sim
-	_zone_names = GameData.load_json(GameData.path("text")).zones
+	var text_data: Dictionary = GameData.load_json(GameData.path("text"))
+	_zone_names = text_data.zones
+	_perk_texts = text_data.get("perks", {})
 	_build_chips()
 	_build_timer()
 	_build_raid_banner()
@@ -109,47 +114,58 @@ func _process(delta: float) -> void:
 ## 왼쪽 위 칩 네 개: 돈, 등짐, 체력, 온기. 그 아래 모닥불 알림 한 줄.
 func _build_chips() -> void:
 	var column := VBoxContainer.new()
-	column.position = Vector2(16, 16)
-	column.add_theme_constant_override("separation", 6)
+	column.position = Vector2(14, 14)
+	column.add_theme_constant_override("separation", 5)
 	add_child(column)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", 8)
 	column.add_child(row)
-	_money_label = UiStyle.label("$ 0", 34, UiStyle.GOLD)
-	_money_label.custom_minimum_size.x = 150
+	_money_label = UiStyle.label("$ 0", 30, UiStyle.GOLD)
+	_money_label.custom_minimum_size.x = 128
 	row.add_child(_chip(HudIcon.new("coin"), [_money_label]))
 	var basket := TextureRect.new()
 	basket.texture = BasketIcon
-	basket.custom_minimum_size = Vector2(40, 40)
+	basket.custom_minimum_size = Vector2(34, 34)
 	basket.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	basket.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_stack_label = UiStyle.label("0 / 10", 30)
+	_stack_label = UiStyle.label("0 / 10", 26)
 	row.add_child(_chip(basket, [_stack_label]))
 	_hp_bar = _bar(HP_COLOR)
-	_hp_text = UiStyle.label("10", 24)
+	_hp_text = UiStyle.label("10", 22)
 	row.add_child(_chip(HudIcon.new("heart"), [_hp_bar, _hp_text]))
 	_warmth_bar = _bar(WARMTH_COLOR)
-	_warmth_text = UiStyle.label("100%", 24)
+	_warmth_text = UiStyle.label("100%", 22)
 	row.add_child(_chip(HudIcon.new("snow"), [_warmth_bar, _warmth_text]))
 	var target := TextureRect.new()
 	target.texture = TargetIcon
-	target.custom_minimum_size = Vector2(30, 30)
+	target.custom_minimum_size = Vector2(26, 26)
 	target.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	target.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	target.modulate = UiStyle.GOLD
-	_goal_label = UiStyle.label("", 24)
+	_goal_label = UiStyle.label("", 22)
 	_goal_chip = _chip(target, [_goal_label])
 	_goal_chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	column.add_child(_goal_chip)
-	_core_label = UiStyle.label("빙하 코어 보유 중", 22, Color(0.55, 0.94, 1.0))
+	_core_label = UiStyle.label("빙하 코어 보유 중", 20, Color(0.55, 0.94, 1.0))
 	_core_chip = _chip(HudIcon.new("snow"), [_core_label])
 	_core_chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_core_chip.visible = false
 	column.add_child(_core_chip)
-	_fire_label = UiStyle.label("", 26, Color(1.0, 0.6, 0.3))
+	var perk_star := TextureRect.new()
+	perk_star.texture = StarIcon
+	perk_star.custom_minimum_size = Vector2(22, 22)
+	perk_star.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	perk_star.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	perk_star.modulate = UiStyle.GOLD
+	_perk_label = UiStyle.label("", 19, Color(0.92, 0.95, 1.0))
+	_perk_chip = _chip(perk_star, [_perk_label])
+	_perk_chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_perk_chip.visible = false
+	column.add_child(_perk_chip)
+	_fire_label = UiStyle.label("", 24, Color(1.0, 0.6, 0.3))
 	_fire_label.visible = false
 	column.add_child(_fire_label)
-	_storm_label = UiStyle.label("", 24, STORM_COLOR)
+	_storm_label = UiStyle.label("", 22, STORM_COLOR)
 	_storm_chip = _chip(HudIcon.new("snow"), [_storm_label])
 	_storm_chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_storm_chip.visible = false
@@ -203,12 +219,12 @@ func _chip(icon: Control, parts: Array) -> PanelContainer:
 
 func _bar(color: Color) -> ProgressBar:
 	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(120, 18)
+	bar.custom_minimum_size = Vector2(100, 16)
 	bar.show_percentage = false
 	bar.value = 100.0
 	var back := StyleBoxFlat.new()
 	back.bg_color = Color(0.03, 0.05, 0.1, 0.9)
-	back.set_corner_radius_all(9)
+	back.set_corner_radius_all(8)
 	bar.add_theme_stylebox_override("background", back)
 	_set_bar_color(bar, color)
 	return bar
@@ -219,27 +235,27 @@ func _set_bar_color(bar: ProgressBar, color: Color) -> void:
 	if fill == null or fill.bg_color != color:
 		fill = StyleBoxFlat.new()
 		fill.bg_color = color
-		fill.set_corner_radius_all(9)
+		fill.set_corner_radius_all(8)
 		bar.add_theme_stylebox_override("fill", fill)
 
 
 func _build_raid_banner() -> void:
 	_raid_panel = PanelContainer.new()
-	_raid_panel.add_theme_stylebox_override("panel", UiStyle.panel(20, 10.0))
+	_raid_panel.add_theme_stylebox_override("panel", UiStyle.panel(18, 8.0))
 	_raid_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_raid_panel.offset_top = 84.0
+	_raid_panel.offset_top = 80.0
 	_raid_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	add_child(_raid_panel)
 	var box := HBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 8)
 	_raid_panel.add_child(box)
 	_raid_icon = TextureRect.new()
 	_raid_icon.texture = WarningIcon
-	_raid_icon.custom_minimum_size = Vector2(36, 36)
+	_raid_icon.custom_minimum_size = Vector2(30, 30)
 	_raid_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_raid_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	box.add_child(_raid_icon)
-	_raid_label = UiStyle.label("", 30)
+	_raid_label = UiStyle.label("", 26)
 	box.add_child(_raid_label)
 
 
@@ -296,6 +312,12 @@ func _update_goal() -> void:
 	_core_chip.visible = sim.core_carried and not sim.boss_raid.active and not sim.won
 	if _core_chip.visible:
 		_core_label.text = "빙하 코어 보유 중 — 배에 장착하자" if sim.can_install_core() else "빙하 코어 보유 중 — 항구를 열자"
+	_perk_chip.visible = not sim.perks.is_empty() and not sim.boss_raid.active and not sim.won
+	if _perk_chip.visible:
+		var names: PackedStringArray = []
+		for pid in sim.perks:
+			names.append(str(_perk_texts.get(pid, {}).get("name", pid)))
+		_perk_label.text = " · ".join(names)
 	if sim.can_install_core() and not sim.boss_raid.active and not sim.won:
 		_goal_chip.visible = true
 		_goal_label.text = "다음 목표: 배에 빙하 코어 장착"
