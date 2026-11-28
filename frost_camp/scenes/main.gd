@@ -27,6 +27,7 @@ const RaidView := preload("res://frost_camp/scenes/raid_view.gd")
 const Ending := preload("res://frost_camp/scenes/ending.gd")
 const ConveyorView := preload("res://frost_camp/scenes/conveyor_view.gd")
 const PenguinView := preload("res://frost_camp/scenes/penguin_view.gd")
+const PerkPicker := preload("res://frost_camp/ui/perk_picker.gd")
 ## 습격 방향 화살표가 플레이어에서 떨어진 거리, 이보다 가까운 곰은 가리키지 않는다
 const ARROW_RADIUS := 2.4
 const ARROW_HIDE_DIST := 8.0
@@ -78,6 +79,7 @@ var skip_title := false
 var started := false
 ## 구매 존 id → 화면에 보일 이름(text.json)
 var _zone_names := {}
+var _perk_texts := {}
 var _pause: CanvasLayer
 var _graphics: Node
 ## 이번 판이 저장에서 되살린 판이면 true(시작 화면과 규칙 슬라이드를 건너뛴다)
@@ -121,8 +123,10 @@ func _ready() -> void:
 		var stall := StallScene.instantiate()
 		$Stalls.add_child(stall)
 		stall.setup(sim, i)
-	var zone_names: Dictionary = GameData.load_json(GameData.path("text")).zones
+	var text_data: Dictionary = GameData.load_json(GameData.path("text"))
+	var zone_names: Dictionary = text_data.zones
 	_zone_names = zone_names
+	_perk_texts = text_data.get("perks", {})
 	for i in sim.zones.size():
 		var zone := ZoneScene.instantiate()
 		$Zones.add_child(zone)
@@ -183,6 +187,7 @@ func _ready() -> void:
 	walls.name = "Walls"
 	add_child(walls)
 	walls.setup(sim, GameData.load_json(GameData.path("layout")).base.walls)
+	_build_world_bounds()
 	_place_structures(zone_names.get("repair", "repair"))
 	# 소나무 가지는 비탈이 가팔라서 더 기울어진 면에도 눈을 얹는다.
 	SnowCap.apply($Trees, TREE_SNOW_FROM)
@@ -194,6 +199,7 @@ func _ready() -> void:
 	sim.worker_hired.connect(_on_worker_hired)
 	sim.zone_purchased.connect(_on_zone_purchased)
 	sim.part_unlocked.connect(_on_part_unlocked)
+	sim.perk_offered.connect(_on_perk_offered)
 	sim.game_won.connect(_on_game_won)
 	sim.tree_hit.connect(_on_hit)
 	sim.bear_hit.connect(_on_hit)
@@ -220,6 +226,39 @@ func _ready() -> void:
 	Engine.time_scale = speed
 	_pause.opened.connect(_save)
 	_show_title()
+
+
+## 방벽을 세우기 전이나 부서진 뒤에도 플레이어가 섬 바깥·바다로 빠져나가지 못하게 외곽·해안선에 보이지 않는 경계 벽을 둔다.
+## nav_source 그룹에는 넣지 않아 일꾼 길찾기와 습격 시뮬레이션에는 영향을 주지 않는다.
+func _build_world_bounds() -> void:
+	var root := Node3D.new()
+	root.name = "WorldBounds"
+	add_child(root)
+	var segments := [
+		[Vector2(-23.0, -17.0), Vector2(-3.0, -17.0)],
+		[Vector2(13.0, -14.0), Vector2(14.0, -10.0)],
+		[Vector2(27.6, -10.0), Vector2(27.6, 4.0)],
+		[Vector2(14.0, 4.0), Vector2(14.0, 18.0)],
+		[Vector2(14.0, 18.0), Vector2(-14.0, 18.0)],
+		[Vector2(-14.0, 18.0), Vector2(-14.0, 9.0)],
+		[Vector2(-14.0, 9.0), Vector2(-23.0, 9.0)],
+		[Vector2(-23.0, 9.0), Vector2(-23.0, -17.0)],
+	]
+	const THICKNESS := 0.6
+	const HEIGHT := 4.0
+	for seg in segments:
+		var a: Vector2 = seg[0]
+		var b: Vector2 = seg[1]
+		var length := a.distance_to(b)
+		var body := StaticBody3D.new()
+		body.position = Vector3((a.x + b.x) * 0.5, HEIGHT * 0.5, (a.y + b.y) * 0.5)
+		body.rotation.y = -(b - a).angle()
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(length + THICKNESS, HEIGHT, THICKNESS)
+		shape.shape = box
+		body.add_child(shape)
+		root.add_child(body)
 
 
 ## 시설마다 체력 표시와 수리 존을 붙인다. 판매대는 계산대 모델, 적치장은 통나무 더미가 부서지는 대상이다.
@@ -550,6 +589,27 @@ func _on_zone_purchased(id: String, _level: int) -> void:
 ## 보스 처치 등 구매 외 경로로 쇄빙선 부품을 얻으면 컷신을 튼다.
 func _on_part_unlocked(part: String) -> void:
 	_play_part_cutscene(part)
+
+
+## 모닥불 단계가 오르면 게임을 잠시 멈추고 3택 1 캠프 특전 카드를 띄운다.
+func _on_perk_offered(tier: int, options: Array) -> void:
+	if sim.won or options.is_empty():
+		return
+	started = false
+	_player.set_physics_process(false)
+	_pause.set_available(false)
+	_sfx.play("win")
+	var picker := PerkPicker.new()
+	add_child(picker)
+	picker.setup(tier, options, _perk_texts)
+	picker.picked.connect(func(perk_id: String) -> void:
+		sim.choose_perk(perk_id)
+		var pname: String = str(_perk_texts.get(perk_id, {}).get("name", perk_id))
+		_sfx.play("hire")
+		_hud.show_toast("특전 획득: %s!" % pname)
+		started = true
+		_player.set_physics_process(true)
+		_save())
 
 
 ## 쇄빙선 부품을 얻으면 "두둥" 컷신. 마지막 부품은 엔딩이 대신한다.

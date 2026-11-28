@@ -19,8 +19,8 @@ const QUEUE_START := 1.5
 const QUEUE_GAP := 1.1
 const CUSTOMER_SCALE := 2.3
 const WALK_SPEED := 3.5
-## 새 손님이 나타나는 곳: 줄 맨 끝 자리에서 이만큼 더 뒤
-const ENTER_DISTANCE := 3.0
+## 새 손님이 나타나는 곳: 줄 맨 끝 자리에서 이만큼 더 뒤(기지 동쪽 울타리 x=14 안쪽에 머물게)
+const ENTER_DISTANCE := 2.2
 ## 산 손님이 줄 옆으로 걸어 나가는 거리와 시간
 const EXIT_DISTANCE := 2.2
 const EXIT_TIME := 0.8
