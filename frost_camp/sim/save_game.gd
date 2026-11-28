@@ -5,11 +5,11 @@ extends RefCounted
 ## 곰왕 레이드 중, 기지 습격이 쳐들어온 중, 엔딩 뒤에는 저장하지 않는다(그 상태의 화면을 되살리기 어렵다).
 
 ## 저장 형식이 바뀌면 올린다. 다른 버전의 저장은 버린다.
-const VERSION := 2
+const VERSION := 3
 
 const SIM_FIELDS := [
 	"money", "bears_killed", "time", "total_earned", "woodpile", "meat_pile", "holes_open",
-	"gun_level", "gun_timer", "wall_level", "unlocked", "stats", "haul_levels",
+	"gun_level", "gun_timer", "wall_level", "unlocked", "stats", "haul_levels", "core_carried",
 ]
 const AGENT_FIELDS := [
 	"pos", "chop_timer", "unload_timer", "pickup_timer", "fish_timer", "zone_wait", "zone_wait_id",
@@ -21,7 +21,7 @@ const STALL_FIELDS := ["stock", "cash", "queue", "served", "_spawn_timer", "_sel
 const TREE_FIELDS := ["hits", "respawn_left"]
 const BEAR_FIELDS := ["pos", "hp", "respawn_left", "attack_timer", "_wander_target"]
 const CONVEYOR_FIELDS := ["level", "items", "_take_timer"]
-const RAID_FIELDS := ["state", "time_left", "wave", "spawn_pos", "spawn_index"]
+const RAID_FIELDS := ["state", "time_left", "wave", "spawn_pos", "spawn_index", "spawn_indices", "wave_theme"]
 const BLIZZARD_FIELDS := ["state", "time_left"]
 const BOSS_FIELDS := ["wins", "weapon", "reopen_left"]
 const HEAT_FIELDS := ["level", "radius", "fuel", "feed_timer"]

@@ -151,7 +151,7 @@ static func _cashier(sim: FrostSim, worker: Worker) -> Dictionary:
 ## 용병은 빙하 동굴 입구 북쪽(기지 안쪽)에 한 줄로 서서 기다린다.
 ## 기지에 습격 곰이 오면 가장 가까운 곰 쪽으로 나가 MERC_KEEP 거리에서 쏘고(쏘는 규칙은 sim), 끝나면 돌아온다.
 ## 여럿이면 곰을 가운데 두고 부채꼴로 MERC_SPREAD 라디안씩 벌려 서서, 몇 명인지 한눈에 보이게 한다.
-const MERC_KEEP := 4.0
+const MERC_KEEP := 3.5
 const MERC_SPREAD := 0.5
 const MERC_ROW := Vector2(1.2, -2.0)  # 입구 아치를 피해 북동쪽
 const MERC_GAP := 1.2

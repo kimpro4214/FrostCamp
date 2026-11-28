@@ -12,6 +12,7 @@
 		"crystal": { "pos": [-1, 10.8], "repair_pos": [1, 12.6], "unlock": "expand_1" }
 	},
 	"ship": [35, -3],
+	"core_install": [25.5, -3.0],
 	"heat": {
 		"campfire": [0, -1]
 	},

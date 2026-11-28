@@ -24,9 +24,9 @@
 		"respawn_time": 8.0
 	},
 	"crystal": {
-		"hits_to_fell": 5,
+		"hits_to_fell": 6,
 		"dropped": 2,
-		"respawn_time": 12.0
+		"respawn_time": 15.0
 	},
 	"bear": {
 		"hp": 10,
@@ -72,8 +72,33 @@
 		"attack_interval": 1.0,
 		"attack_radius": 1.8,
 		"worker_reach": 3.0,
+		"merc_reach": 5.2,
 		"reward": 10,
-		"meat_dropped": 2
+		"meat_dropped": 2,
+		"dual_gate_wave": 6,
+		"penguin": {
+			"unlock_wave": 3,
+			"count_base": 5,
+			"count_growth": 1,
+			"count_max": 8,
+			"hp_base": 4,
+			"hp_growth": 1,
+			"speed": 3.6,
+			"flee_speed": 3.1,
+			"steal_money": 45,
+			"steal_items": 2,
+			"bounty": 15
+		},
+		"frost_bear": {
+			"unlock_wave": 4,
+			"hp_mult": 1.3,
+			"speed": 1.6,
+			"ranged_range": 7.5,
+			"ranged_interval": 2.2,
+			"ranged_damage": 3,
+			"chill_duration": 3.0,
+			"chill_mult": 0.5
+		}
 	},
 	"blizzard": {
 		"start_after": "fire",
@@ -99,36 +124,65 @@
 	"boss": {
 		"portal_delay": 1.5,
 		"reopen_delay": 180.0,
-		"hp": 450,
+		"core_install_delay": 1.5,
+		"core_install_radius": 1.6,
+		"hp": 650,
 		"hp_growth": 0.6,
 		"radius": 1.6,
-		"speed": 1.4,
-		"contact_radius": 2.2,
+		"speed": 2.0,
+		"contact_radius": 2.3,
 		"contact_interval": 1.0,
-		"contact_damage": 1.5,
+		"contact_damage": 2.0,
+		"pattern_interval": 3.8,
+		"phase2_ratio": 0.5,
+		"phase2_interval_mult": 0.78,
+		"charge_warn": 1.0,
+		"charge_speed": 13.0,
+		"charge_dist": 14.0,
+		"charge_width": 2.4,
+		"charge_damage": 4.0,
+		"stagger_time": 3.0,
+		"stagger_mult": 2.0,
+		"pillar_count": 4,
+		"pillar_ring_radius": 6.5,
+		"pillar_radius": 0.9,
+		"pillar_respawn": 16.0,
+		"shockwave_warn": 1.1,
+		"shockwave_inner": 2.8,
+		"shockwave_outer": 6.5,
+		"shockwave_damage": 3.0,
 		"slam_interval": 4.5,
 		"slam_count": 3,
 		"slam_radius": 2.0,
-		"slam_warning": 1.1,
-		"slam_damage": 3,
-		"summon_interval": 14.0,
+		"slam_warning": 1.0,
+		"slam_damage": 3.0,
+		"shield_hp": 90,
+		"shield_normal_mult": 0.5,
+		"shield_cannon_mult": 3.0,
+		"shield_break_stagger": 1.5,
+		"shield_cooldown": 22.0,
+		"crystal_count": 2,
+		"crystal_hp": 14,
+		"crystal_heal_per_sec": 4.0,
+		"crystal_interval": 18.0,
+		"summon_interval": 15.0,
 		"summon_count": 2,
-		"minion_hp": 6,
-		"minion_speed": 2.4,
-		"minion_damage": 1,
-		"reward": 1500,
+		"minion_hp": 8,
+		"minion_speed": 2.6,
+		"minion_damage": 1.5,
+		"reward": 1200,
 		"reward_growth": 0.5,
 		"gems": 2,
 		"ship_part": "ship_core"
 	},
 	"weapons": {
-		"harpoon": { "cooldown": 0.35, "damage": [3, 4, 6], "range": 12.0 },
-		"spread": { "cooldown": 0.7, "damage": 3, "shots": 3, "angle": 0.3, "range": 9.0 },
-		"cannon": { "cooldown": 1.6, "damage": 20, "range": 14.0, "splash": 2.5 }
+		"harpoon": { "cooldown": 0.35, "damage": [4, 5, 7], "range": 13.0 },
+		"spread": { "cooldown": 0.55, "damage": 4, "shots": 5, "angle": 0.22, "range": 8.5 },
+		"cannon": { "cooldown": 1.4, "damage": 32, "range": 14.0, "splash": 3.0 }
 	},
 	"mercs": {
 		"damage": 2,
-		"interval": 1.4,
+		"interval": 1.6,
 		"range": 9.0,
 		"speed": 3.5,
 		"keep_distance": 5.0
@@ -156,10 +210,10 @@
 	"items": {
 		"log": { "price": 5 },
 		"salmon": { "price": 9 },
-		"meat": { "price": 22 },
-		"crystal": { "price": 30 },
-		"gold_salmon": { "price": 60, "sold_at": "salmon" },
-		"gem": { "price": 120, "sold_at": "crystal" }
+		"meat": { "price": 21 },
+		"crystal": { "price": 22 },
+		"gold_salmon": { "price": 50, "sold_at": "salmon" },
+		"gem": { "price": 100, "sold_at": "crystal" }
 	},
 	"stall": {
 		"unload_interval": 0.1,
@@ -225,7 +279,7 @@
 			"requires": ["meat_stall"]
 		},
 		"merc": {
-			"costs": [300, 350, 400, 450, 500, 550],
+			"costs": [500, 750, 1050, 1400, 1800, 2250],
 			"effect": { "hire": "merc" },
 			"requires": ["harpoon_gun"],
 			"optional": true
@@ -318,12 +372,12 @@
 			"requires": ["tower_1"]
 		},
 		"expand_1": {
-			"costs": [1110],
+			"costs": [1020],
 			"effect": { "unlock": "expand_1" },
 			"requires": ["lumberjack", "fire:1"]
 		},
 		"expand_2": {
-			"costs": [1190],
+			"costs": [1100],
 			"effect": { "unlock": "expand_2" },
 			"requires": ["expand_1", "fire:2"]
 		},
@@ -343,32 +397,32 @@
 			"requires": ["habitat"]
 		},
 		"port": {
-			"costs": [1500],
+			"costs": [1300],
 			"effect": { "unlock": "port" },
 			"requires": ["fire:3"]
 		},
 		"ship_hull": {
-			"costs": [3240],
+			"costs": [3600],
 			"effect": { "unlock": "ship_hull" },
 			"requires": ["port"]
 		},
 		"ship_engine": {
-			"costs": [4320],
+			"costs": [4800],
 			"effect": { "unlock": "ship_engine" },
 			"requires": ["port"]
 		},
 		"ship_blade": {
-			"costs": [3960],
+			"costs": [4400],
 			"effect": { "unlock": "ship_blade" },
 			"requires": ["port"]
 		},
 		"ship_mast": {
-			"costs": [2520],
+			"costs": [2800],
 			"effect": { "unlock": "ship_mast" },
 			"requires": ["port"]
 		},
 		"ship_fuel": {
-			"costs": [2160],
+			"costs": [2400],
 			"effect": { "unlock": "ship_fuel" },
 			"requires": ["port"]
 		}

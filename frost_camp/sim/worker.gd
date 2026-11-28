@@ -22,6 +22,8 @@ var retired := false
 var dead := false
 ## 이 일꾼을 고용한 구매 존 id. 쓰러지면 그 존 단계가 하나 내려가 다시 고용해야 한다.
 var zone_id := ""
+## 서리 투척 곰에게 맞아 둔화된 남은 시간(초)
+var chill_left := 0.0
 
 
 func _init(worker_role: String, start_pos: Vector2, config: Dictionary) -> void:

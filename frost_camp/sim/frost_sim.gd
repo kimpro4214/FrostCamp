@@ -19,6 +19,12 @@ signal raid_cleared(wave: int)
 signal raider_hit(index: int, agent: SimAgent)
 signal raider_killed(index: int, agent: SimAgent)
 signal tower_fired(tower_index: int, raider_index: int)
+## 서리 투척 곰이 용병이나 포탑에 얼음 덩어리를 던졌다.
+signal frost_bolt_fired(raider_index: int, target_pos: Vector2)
+## 도둑 펭귄이 돈/자원을 훔쳤다 / 훔쳐 달아났다 / 잡혀서 회수됐다.
+signal loot_stolen(raider_index: int, amount: int)
+signal loot_escaped(amount: int)
+signal loot_recovered(raider_index: int, amount: int)
 signal bear_added(index: int)
 signal fish_caught(hole: int, agent: SimAgent)
 ## 플레이어의 작살총이 습격 곰을 쐈다(곰 번호).
@@ -43,6 +49,8 @@ signal blizzard_started
 signal blizzard_ended
 ## 구매 외 경로(보스 처치 등)로 쇄빙선 부품을 얻었다(부품 id).
 signal part_unlocked(part: String)
+## 보스 처치로 빙하 코어를 손에 넣었다(아직 배에 장착 전).
+signal core_obtained
 signal game_won
 
 var balance: Dictionary
@@ -91,6 +99,13 @@ var base_rects := {}
 var worker_spawn: Vector2
 ## 쇄빙선이 정박한 곳(연출용)
 var ship_pos: Vector2
+## 보스를 잡아 얻은 빙하 코어를 아직 배에 장착하지 않고 들고 있는지
+var core_carried := false
+## 항구 부두 앞 빙하 코어 장착 자리(없으면 Vector2.ZERO)
+var core_install_pos := Vector2.ZERO
+var core_install_wait := 0.0
+## 가장 최근 해금된 쇄빙선 부품 id(엔딩 직전 코어 장착 연출 판별용)
+var last_unlocked_part := ""
 ## 구매로 열린 것들(지역, 판매대). 이름 → true
 var unlocked := {}
 ## 지역 이름 → {"rect": Rect2, "gate": Vector2, "open": bool}
@@ -136,6 +151,8 @@ func _init(balance_data: Dictionary, layout: Dictionary, seed_value: int = 1) ->
 	meat_pile_pos = _vec(layout.meat_pile)
 	worker_spawn = _vec(layout.worker_spawn)
 	ship_pos = _vec(layout.ship)
+	if layout.has("core_install"):
+		core_install_pos = _vec(layout.core_install)
 	for p in layout.trees:
 		trees.append(HarvestTree.new(_vec(p), balance.tree))
 	for region_name in layout.regions:
@@ -240,6 +257,8 @@ func agent_speed(agent: SimAgent) -> float:
 		speed *= float(balance.player.dazed_speed_mult)
 	if agent.warmth <= 0.0:
 		speed *= float(balance.cold.frozen_speed_mult)
+	if agent is Worker and agent.chill_left > 0.0:
+		speed *= float(balance.raid.get("frost_bear", {}).get("chill_mult", 0.5))
 	return speed
 
 
@@ -346,11 +365,43 @@ func missing_boss_part() -> String:
 	return ""
 
 
+## 보스 처치가 아직 필요한가(부품이 미해금이고 아직 코어를 들고 있지도 않다).
+func needs_boss_kill() -> bool:
+	return missing_boss_part() != "" and not core_carried
+
+
+## 보스 처치로 빙하 코어를 손에 넣는다(배 장착 전). 장착 자리가 없는 지형이면 바로 장착한다.
+func obtain_boss_core() -> bool:
+	var part := missing_boss_part()
+	if part == "" or core_carried:
+		return false
+	if core_install_pos == Vector2.ZERO:
+		return unlock_ship_part(part)
+	core_carried = true
+	core_obtained.emit()
+	return true
+
+
+## 코어를 들고 있고 항구가 열려 있어 배 앞 장착 존에 넣을 수 있는가.
+func can_install_core() -> bool:
+	if not core_carried or missing_boss_part() == "" or core_install_pos == Vector2.ZERO:
+		return false
+	return not regions.has("port") or unlocked.has("port")
+
+
+func core_install_progress() -> float:
+	if not can_install_core():
+		return 0.0
+	var delay := float(balance.get("boss", {}).get("core_install_delay", 1.5))
+	return clampf(core_install_wait / maxf(delay, 0.01), 0.0, 1.0)
+
+
 ## 구매 외 경로(보스 처치 등)로 쇄빙선 부품을 해금하고 엔딩 여부를 확인한다.
 func unlock_ship_part(part: String) -> bool:
 	if part == "" or unlocked.has(part):
 		return false
 	unlocked[part] = true
+	last_unlocked_part = part
 	_check_ending()
 	part_unlocked.emit(part)
 	return true
@@ -433,10 +484,12 @@ func tick(delta: float) -> void:
 		boss_raid.tick(delta)
 	else:
 		boss_raid.tick_portal(delta)
+		_tick_core_install(delta)
 		_tick_blizzard(delta)
 		_tick_cold(player, delta, stats.cold_drain * blizzard.cold_mult())
 	# 일꾼은 추위를 타지 않는다(3차 QA: 일꾼이 계속 어는 것이 불편했다).
 	for worker in workers:
+		worker.chill_left = maxf(worker.chill_left - delta, 0.0)
 		if worker.retired:
 			worker.target = {"kind": "idle", "pos": worker_spawn, "stop": 0.3}
 			continue
@@ -689,7 +742,7 @@ func _tick_fight(agent: SimAgent, delta: float) -> void:
 			bears_killed += 1
 			if raider_index != -1:
 				_fighting_raiders.erase(raider_index)
-				_reward_raider_kill(agent)
+				_reward_raider_kill(agent, enemy)
 				raider_killed.emit(raider_index, agent)
 			else:
 				_fighting_bears.erase(bear_index)
@@ -720,33 +773,47 @@ func _tick_conveyor(delta: float) -> void:
 			_change_pile(item, -1)
 
 
-## 습격 진행. 경고·습격·방어 성공 이벤트를 내고, 습격 곰을 가장 가까운 멀쩡한 시설로 몰아 부수게 한다.
+## 습격 진행. 북극곰(돌파), 도둑 펭귄 떼(약탈 도주), 서리 투척 곰(원거리 용병·포탑 견제)을 처리한다.
 func _tick_raid(delta: float) -> void:
 	match raid.tick(delta, rng):
 		"warning":
 			raid_warning.emit(raid.wave + 1, raid.spawn_pos)
 		"attack":
 			for bear in raid.bears:
-				bear.gate = spawn_gates[raid.spawn_index]
-				bear.path = spawn_paths[raid.spawn_index].duplicate()
+				if bear.kind == "penguin":
+					bear.breached = true
+					bear.gate = -1
+					bear.path = []
+				else:
+					var gi := clampi(bear.spawn_index, 0, spawn_gates.size() - 1) if not spawn_gates.is_empty() else 0
+					bear.gate = spawn_gates[gi] if gi < spawn_gates.size() else -1
+					bear.path = spawn_paths[gi].duplicate() if gi < spawn_paths.size() else []
 			raid_started.emit(raid.wave)
 		"cleared":
 			for w in workers:
 				if not w.dead:
 					w.hp = w.max_hp
+					w.chill_left = 0.0
+			for tower in towers:
+				tower.chill_left = 0.0
 			raid_cleared.emit(raid.wave)
 	var config: Dictionary = balance.raid
 	for i in raid.bears.size():
 		var bear := raid.bears[i]
 		if not bear.is_alive() or _fighting_raiders.has(i):
 			continue
+		if bear.kind == "penguin":
+			_tick_penguin(i, bear, delta)
+			continue
+		if bear.kind == "frost_bear" and _tick_frost_bear(i, bear, delta):
+			continue
 		if bear.target == -1 or not is_structure_standing(bear.target):
 			if bear.target != -1 and structures[bear.target].kind == "wall":
 				bear.breached = true  # 노리던 방벽 구간이 무너졌으니 그 틈으로 들어간다.
 			bear.target = _raid_target(bear)
 			bear.attack_timer = 0.0
-		# 가는 길에 worker_reach 안에 일꾼이 있으면 그 일꾼부터 친다.
-		var victim := _nearest_worker(bear.pos, float(config.get("worker_reach", 0.0)))
+		# 가는 길에 worker_reach 안에 같은 편(방벽 너머가 아닌) 일꾼이 있으면 그 일꾼부터 친다.
+		var victim := _nearest_worker_for_raider(bear, float(config.get("worker_reach", 0.0)))
 		if victim != -1:
 			var prey := workers[victim]
 			if bear.pos.distance_to(prey.pos) > float(config.attack_radius) * 0.6:
@@ -783,14 +850,127 @@ func _tick_raid(delta: float) -> void:
 			damage_structure(bear.target, int(config.damage))
 
 
-## 산 포탑은 사거리 안의 가장 가까운 습격 곰을 일정 간격으로 쏜다. 부서진 포탑은 쏘지 않는다.
+## 도둑 펭귄: 방벽을 무시하고 열린 판매대(돈) 또는 적치장 자원을 훔쳐 스폰 지점으로 도망간다.
+func _tick_penguin(index: int, p: RaidBear, delta: float) -> void:
+	var pcfg: Dictionary = balance.raid.get("penguin", {})
+	if p.fleeing:
+		var fspeed := float(pcfg.get("flee_speed", p.speed * 0.85))
+		p.pos = p.pos.move_toward(p.flee_pos, fspeed * delta)
+		if p.pos.distance_to(p.flee_pos) <= 1.2:
+			p.escaped = true
+			if p.stolen_money > 0:
+				loot_escaped.emit(p.stolen_money)
+		return
+	var goal := _penguin_target(p.pos)
+	if goal.is_empty():
+		p.fleeing = true
+		return
+	var dest: Vector2 = goal.pos
+	if p.pos.distance_to(dest) > 1.4:
+		p.pos = p.pos.move_toward(dest, p.speed * delta)
+		return
+	var stolen := 0
+	if goal.kind == "stall":
+		var stall: Stall = stalls[goal.index]
+		var want := int(pcfg.get("steal_money", 45))
+		var from_stall := mini(stall.cash, want)
+		stall.cash -= from_stall
+		stolen += from_stall
+		var rem := want - stolen
+		if rem > 0 and money > 0:
+			var from_wallet := mini(money, rem)
+			money -= from_wallet
+			stolen += from_wallet
+	else:
+		var item: String = goal.item
+		var take := mini(pile_count(item), int(pcfg.get("steal_items", 2)))
+		if take > 0:
+			_change_pile(item, -take)
+			stolen = take * int(balance.items.get(item, {}).get("price", 5))
+	p.stolen_money = stolen
+	p.fleeing = true
+	if stolen > 0:
+		loot_stolen.emit(index, stolen)
+
+
+func _penguin_target(from: Vector2) -> Dictionary:
+	var best := {}
+	var best_score := INF
+	# 돈이 쌓인 판매대 → 자원이 있는 적치장 → 열린 판매대(금고 약탈) 순으로 가까운 곳을 노린다.
+	for i in stalls.size():
+		if not is_stall_open(stalls[i]):
+			continue
+		var d := from.distance_to(stalls[i].cash_pos)
+		var score := d - (12.0 if stalls[i].cash > 0 else 0.0)
+		if score < best_score:
+			best_score = score
+			best = {"kind": "stall", "index": i, "pos": stalls[i].cash_pos}
+	for item in pile_items():
+		if is_pile_open(item) and pile_count(item) > 0:
+			var d := from.distance_to(pile_pos(item)) - 4.0
+			if d < best_score:
+				best_score = d
+				best = {"kind": "pile", "item": item, "pos": pile_pos(item)}
+	return best
+
+
+## 서리 투척 곰: 사거리 안에 용병이나 작동 중인 포탑이 있으면 멈춰 얼음 덩어리를 던져 피해+둔화를 준다.
+func _tick_frost_bear(index: int, b: RaidBear, delta: float) -> bool:
+	var fcfg: Dictionary = balance.raid.get("frost_bear", {})
+	var reach := float(fcfg.get("ranged_range", 7.5))
+	var best_merc := -1
+	var best_dist := reach
+	for w_i in workers.size():
+		var w := workers[w_i]
+		if w.role == "merc" and not w.retired and not w.dead:
+			var d := b.pos.distance_to(w.pos)
+			if d <= best_dist:
+				best_dist = d
+				best_merc = w_i
+	var best_tower := -1
+	if best_merc == -1:
+		for t_i in towers.size():
+			var tower: Dictionary = towers[t_i]
+			if tower.level > 0 and not tower.structure.is_broken():
+				var d := b.pos.distance_to(tower.pos)
+				if d <= best_dist:
+					best_dist = d
+					best_tower = t_i
+	if best_merc == -1 and best_tower == -1:
+		b.ranged_timer = 0.0
+		return false
+	b.ranged_timer += delta
+	if b.ranged_timer >= float(fcfg.get("ranged_interval", 2.2)):
+		b.ranged_timer = 0.0
+		var dmg := float(fcfg.get("ranged_damage", 3))
+		var chill := float(fcfg.get("chill_duration", 3.0))
+		if best_merc != -1:
+			var w := workers[best_merc]
+			w.chill_left = maxf(w.chill_left, chill)
+			var target_pos := w.pos
+			_hurt_worker(best_merc, dmg)
+			frost_bolt_fired.emit(index, target_pos)
+		else:
+			var tower: Dictionary = towers[best_tower]
+			tower.chill_left = maxf(float(tower.get("chill_left", 0.0)), chill)
+			var s_idx := structures.find(tower.structure)
+			if s_idx != -1:
+				damage_structure(s_idx, int(dmg))
+			frost_bolt_fired.emit(index, tower.pos)
+	return true
+
+
+## 산 포탑은 사거리 안의 가장 가까운 습격 적을 일정 간격으로 쏜다. 부서진 포탑은 쏘지 않고, 둔화되면 느려진다.
 func _tick_towers(delta: float) -> void:
 	var config: Dictionary = balance.tower
+	var chill_mult := float(balance.raid.get("frost_bear", {}).get("chill_mult", 0.5))
 	for t in towers.size():
 		var tower: Dictionary = towers[t]
+		tower.chill_left = maxf(float(tower.get("chill_left", 0.0)) - delta, 0.0)
 		if tower.level == 0 or tower.structure.is_broken():
 			continue
-		tower.timer = minf(tower.timer + delta, float(config.interval))
+		var rate := chill_mult if tower.chill_left > 0.0 else 1.0
+		tower.timer = minf(tower.timer + delta * rate, float(config.interval))
 		if tower.timer < float(config.interval):
 			continue
 		var target := _nearest_raider(tower.pos, float(config.range))
@@ -800,16 +980,20 @@ func _tick_towers(delta: float) -> void:
 		tower_fired.emit(t, target)
 		raider_hit.emit(target, null)
 		var damage: int = int(config.damage) + int(config.damage_add) * (int(tower.level) - 1)
-		if raid.bears[target].take_hit(damage):
-			bears_killed += 1
-			_reward_raider_kill(null)
+		var enemy := raid.bears[target]
+		if enemy.take_hit(damage):
+			if enemy.kind != "penguin":
+				bears_killed += 1
+			_reward_raider_kill(null, enemy)
 			raider_killed.emit(target, null)
 
 
-## 기지에 있는 용병은 사거리 안의 습격 곰을 쏴서 막는다(레이드에 가지 않을 때도 쓸모가 있다).
+## 기지에 있는 용병은 사거리 안의 습격 적을 쏴서 막는다. 서리 곰에게 둔화되면 발사 속도가 느려진다.
 func _tick_merc_guard(merc: Worker, delta: float) -> void:
 	var config: Dictionary = balance.mercs
-	merc.attack_timer = minf(merc.attack_timer + delta, float(config.interval))
+	var chill_mult := float(balance.raid.get("frost_bear", {}).get("chill_mult", 0.5))
+	var rate := chill_mult if merc.chill_left > 0.0 else 1.0
+	merc.attack_timer = minf(merc.attack_timer + delta * rate, float(config.interval))
 	if merc.attack_timer < float(config.interval):
 		return
 	var target := _nearest_raider(merc.pos, float(config.range))
@@ -817,13 +1001,15 @@ func _tick_merc_guard(merc: Worker, delta: float) -> void:
 		return
 	merc.attack_timer = 0.0
 	raider_hit.emit(target, merc)
-	if raid.bears[target].take_hit(int(config.damage)):
-		bears_killed += 1
-		_reward_raider_kill(null)
+	var enemy := raid.bears[target]
+	if enemy.take_hit(int(config.damage)):
+		if enemy.kind != "penguin":
+			bears_killed += 1
+		_reward_raider_kill(null, enemy)
 		raider_killed.emit(target, merc)
 
 
-## 작살총: 플레이어가 사거리 안의 가장 가까운 습격 곰을 interval마다 자동으로 쏜다. 기절해 있으면 못 쏜다.
+## 작살총: 플레이어가 사거리 안의 가장 가까운 습격 적을 interval마다 자동으로 쏜다. 기절해 있으면 못 쏜다.
 ## 단계마다 사거리와 피해가 오른다. 플레이어가 잡은 것으로 쳐서 고기 보상을 받을 수 있다.
 func _tick_gun(delta: float) -> void:
 	if gun_level == 0 or player.dazed_left > 0.0:
@@ -839,15 +1025,24 @@ func _tick_gun(delta: float) -> void:
 	gun_timer = 0.0
 	gun_fired.emit(target)
 	raider_hit.emit(target, player)
-	if raid.bears[target].take_hit(int(config.damage[level])):
-		bears_killed += 1
-		_reward_raider_kill(player)
+	var enemy := raid.bears[target]
+	if enemy.take_hit(int(config.damage[level])):
+		if enemy.kind != "penguin":
+			bears_killed += 1
+		_reward_raider_kill(player, enemy)
 		raider_killed.emit(target, player)
 
 
-## 습격 곰 보상. 직접 잡았고 고기 판매대가 열려 있으면 등에 들어가는 만큼 고기를 준다.
-## 포탑이 잡았거나, 판매대가 아직 없거나(등이 고기로 막히지 않게), 등에 자리가 없으면 현상금을 준다.
-func _reward_raider_kill(agent: SimAgent) -> void:
+## 습격 적 보상. 도둑 펭귄은 훔친 돈을 100% 되돌려 주고 현상금을 지급한다.
+## 습격 곰은 직접 잡았고 고기 판매대가 열려 있으면 고기, 아니면 현상금을 준다.
+func _reward_raider_kill(agent: SimAgent, raider: RaidBear = null) -> void:
+	if raider != null and raider.kind == "penguin":
+		var bounty := int(balance.raid.get("penguin", {}).get("bounty", 15))
+		money += raider.stolen_money + bounty
+		total_earned += bounty
+		if raider.stolen_money > 0:
+			loot_recovered.emit(raid.bears.find(raider), raider.stolen_money)
+		return
 	var meat := 0
 	if agent and _has_open_stall("meat"):
 		meat = mini(int(balance.raid.meat_dropped), agent.stack.free_space())
@@ -1099,6 +1294,24 @@ func _raise_haul(item: String) -> void:
 	_raise_conveyor(item)
 
 
+## 빙하 코어를 들고 항구 부두 앞 장착 존에 서 있으면 배에 장착한다.
+func _tick_core_install(delta: float) -> void:
+	if not can_install_core():
+		core_install_wait = 0.0
+		return
+	var cfg: Dictionary = balance.get("boss", {})
+	var radius := float(cfg.get("core_install_radius", 1.6))
+	if player.pos.distance_to(core_install_pos) > radius:
+		core_install_wait = 0.0
+		return
+	core_install_wait += delta
+	var delay := float(cfg.get("core_install_delay", 1.5))
+	if core_install_wait >= delay:
+		core_install_wait = 0.0
+		core_carried = false
+		unlock_ship_part(missing_boss_part())
+
+
 ## 쇄빙선 부품을 모두 사면 엔딩.
 func _check_ending() -> void:
 	for part in balance.ending.ship_parts:
@@ -1141,6 +1354,27 @@ func _nearest_worker(pos: Vector2, reach: float) -> int:
 		var w := workers[i]
 		var dist := pos.distance_to(w.pos)
 		if not w.retired and dist <= best_dist:
+			best = i
+			best_dist = dist
+	return best
+
+
+## 습격 곰이 방벽을 통과하지 않고 닿을 수 있는(같은 편이거나 방벽이 뚫렸거나 방벽이 없는) 일꾼 중 가장 가까운 번호.
+## 용병은 사격하며 가까이 서 있으므로 merc_reach(더 넓은 거리)로 어그로가 끌린다.
+func _nearest_worker_for_raider(bear: RaidBear, reach: float) -> int:
+	var merc_reach := float(balance.raid.get("merc_reach", reach))
+	var best := -1
+	var best_dist := INF
+	var bear_in := is_in_base(bear.pos)
+	for i in workers.size():
+		var w := workers[i]
+		if w.retired or w.dead:
+			continue
+		if wall_level > 0 and not bear.breached and bear_in != is_in_base(w.pos):
+			continue
+		var limit := merc_reach if w.role == "merc" else reach
+		var dist := bear.pos.distance_to(w.pos)
+		if dist <= limit and dist < best_dist:
 			best = i
 			best_dist = dist
 	return best
