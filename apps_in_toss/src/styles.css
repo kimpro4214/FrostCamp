@@ -1,0 +1,163 @@
+:root {
+  color-scheme: dark light;
+  --ait-safe-top: env(safe-area-inset-top, 0px);
+  --ait-safe-right: env(safe-area-inset-right, 0px);
+  --ait-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ait-safe-left: env(safe-area-inset-left, 0px);
+  --bg-deep: #0b1424;
+  --bg-card: rgba(16, 26, 44, 0.92);
+  --border-ice: rgba(140, 192, 242, 0.42);
+  --text-main: #f4f8ff;
+  --text-sub: #a9c4e6;
+  --accent-gold: #ffd64d;
+  --accent-ice: #8bd4ff;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg-deep: #102038;
+    --bg-card: rgba(20, 34, 58, 0.92);
+  }
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-deep);
+  color: var(--text-main);
+  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR',
+    'Malgun Gothic', sans-serif;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+#canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+}
+
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: calc(20px + var(--ait-safe-top)) calc(20px + var(--ait-safe-right))
+    calc(20px + var(--ait-safe-bottom)) calc(20px + var(--ait-safe-left));
+  background: radial-gradient(circle at 50% 30%, #193152 0%, var(--bg-deep) 72%);
+  transition: opacity 0.28s ease;
+}
+
+.splash--fade {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rating-badge {
+  position: fixed;
+  top: calc(14px + var(--ait-safe-top));
+  left: calc(14px + var(--ait-safe-left));
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(20, 72, 42, 0.92);
+  border: 1.5px solid rgba(120, 224, 152, 0.7);
+  color: #d6ffe0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.splash-card {
+  width: min(440px, 90vw);
+  padding: 28px 24px;
+  border-radius: 22px;
+  background: var(--bg-card);
+  border: 1.5px solid var(--border-ice);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  text-align: center;
+}
+
+.splash-title {
+  margin: 0;
+  font-size: clamp(24px, 5vw, 34px);
+  font-weight: 800;
+  color: var(--accent-ice);
+  letter-spacing: -0.02em;
+}
+
+.splash-sub {
+  margin: 6px 0 22px;
+  font-size: 14px;
+  color: var(--text-sub);
+}
+
+.progress-track {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(7, 13, 24, 0.85);
+  border: 1px solid rgba(140, 192, 242, 0.25);
+  overflow: hidden;
+}
+
+.progress-fill {
+  width: 4%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5cb8ff 0%, var(--accent-gold) 100%);
+  transition: width 0.16s ease-out;
+}
+
+.progress-text {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+
+.error-box {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(120, 32, 42, 0.35);
+  border: 1px solid rgba(255, 118, 128, 0.55);
+}
+
+.error-msg {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #ffd8dc;
+  word-break: keep-all;
+}
+
+.retry-btn {
+  appearance: none;
+  border: none;
+  border-radius: 12px;
+  padding: 10px 22px;
+  background: var(--accent-gold);
+  color: #2b1a04;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.retry-btn:active {
+  transform: scale(0.97);
+}
