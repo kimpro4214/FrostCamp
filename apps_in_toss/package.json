@@ -1,0 +1,22 @@
+{
+  "name": "frost-camp-apps-in-toss",
+  "version": "0.9.6",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build:godot": "node scripts/build_godot.mjs",
+    "dev": "vite",
+    "build:web": "vite build",
+    "build:ait": "ait build",
+    "build:all": "node scripts/build_godot.mjs && npm run typecheck && npm run build:web && npm run build:ait",
+    "verify": "node scripts/verify_bundle.mjs"
+  },
+  "dependencies": {
+    "@apps-in-toss/web-framework": "^3.11.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0"
+  }
+}
